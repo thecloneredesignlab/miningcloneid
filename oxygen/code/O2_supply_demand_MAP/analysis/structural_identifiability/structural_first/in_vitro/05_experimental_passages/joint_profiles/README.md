@@ -137,6 +137,37 @@ coordination and verification. The coordinator shares the four-process limit.
 The final command recomputes the failure-inclusive decisions, writes both
 endpoint directions for all 14 parameters and seals the files.
 
+### V6 endpoint confirmation on RED
+
+Use the validated Linux runtime from the V6 handoff and retain the sealed V6
+source directory. Install `v6_confirm_endpoints.py` and `v6_pair_array.py`
+alongside the original profile modules. The continuation results live in
+`oxygen/results/synthetic_identifiability/20261204_v6_endpoint_confirmation_01`.
+
+```sh
+export V6_ROOT=/path/to/the/validated/V6/handoff
+source "$V6_ROOT/ops/runtime.sh"
+"$PYTHON" -Bu "$V6_PROFILE_CODE/v6_confirm_endpoints.py" preflight
+"$PYTHON" -Bu "$V6_PROFILE_CODE/v6_confirm_endpoints.py" launch
+```
+
+Preflight checks the original source seals, reproduces the V6 baseline,
+replays verified and unresolved archived pairs, and reconciles the 1,914
+unrun draws across 11 anchors. The controller submits one unthrottled
+`xxlarge` array per round with one single-threaded process per paired draw.
+The follow-up controller waits for all array tasks, collects pair and Slurm
+receipts, and selects the next probes on the registered fitting scale.
+Previously verified draws remain in their original anchor results.
+For wide search ranges, the controller may group independent probes in one
+array. Observed restricted fits can be prepared in separate controller
+processes using a common snapshot of earlier anchors. The pair tasks still
+use one CPU and one numerical thread apiece.
+Each anchor retains its denominator of 199 and the existing numerical and
+failure-inclusive statistical checks. CPU time is recorded in the accounting
+files. A new launch requires an unused continuation directory and a fresh
+preflight. Inspect the submission ledger before recovering a failed
+controller.
+
 ### V6 joint support intervals
 
 Run from the repository root with the same Python environment. The local

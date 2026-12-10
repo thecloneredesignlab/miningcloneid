@@ -1,0 +1,506 @@
+"""Run the registered V7 confirmation tests for five unresolved endpoint directions."""
+
+import argparse
+import fcntl
+from hashlib import sha256
+import math
+import os
+from pathlib import Path
+
+import numpy as np
+
+from fit import saved
+from records import digest, read, write
+from support_alpha_recovery import verify_hashes
+from support_bootstrap import exact_score, load_vector, mapping, outcomes, prepare_anchor, qualified, summarize_draws
+from support_endpoint_followup import audit_seeds, context, submit, worker
+from support_endpoints import TOL, native
+from support_full_range import anchor_catalog, apply_results, frozen_recovery, ranges_table, replay_and_seed
+from support_o2_crit_array import collect_pairs
+from support_p_misseg_frozen_recovery import verify_archive
+from support_priority_recovery import failed_arms, recover_pair
+from support_priority_recovery_stage2 import side_key, sides
+from support_priority_recovery_stage3 import replay_sides
+
+
+PREVIOUS = "20261204_v7_endpoint_exploration_01"
+FOLLOWUP = "20261204_v7_endpoint_followup_01"
+FULL_RANGE = "20261204_v7_full_range_01"
+N_ARCHIVE = "n_o_upper_3795"
+K_ARCHIVE = "range_r010_k_o_mis_upper"
+P_ARCHIVE = "p_mis_base_lower_7533e7"
+P_ANCHOR = "p_mis_base_lower_19408"
+PRIORITY = (
+    ("n_o_upper_3795_confirm", "n_O", "Upper", 3.795, 12799, N_ARCHIVE),
+    ("n_o_lower_2255", "n_O", "Lower", 2.255, 3199, ""),
+    ("n_o_lower_2350", "n_O", "Lower", 2.350, 3199, ""),
+)
+REMAINING = (
+    ("k_o_mis_upper_23269_confirm", "k_o_mis", "Upper", 2.3269181687765676e-5, 3199, K_ARCHIVE),
+    ("k_o_mis_upper_315e6", "k_o_mis", "Upper", 3.15e-5, 6399, ""),
+    ("mu_hp_upper_0080", "mu_hp", "Upper", 0.0080, 3199, ""),
+    ("mu_hp_upper_0135", "mu_hp", "Upper", 0.0135, 3199, ""),
+    (P_ANCHOR, "p_mis_base", "Lower", 0.0019407667236782133, 3199, ""),
+)
+GROUPS = ("priority", "remaining", "k_reserve", "p_reserve")
+WITNESSES = {
+    P_ANCHOR: "F16_w1/p_mis_base/point_08.tsv",
+}
+K_RESERVE = 3199
+P_RESERVE = 6399
+P_AUDIT_TOTAL = 1599
+P_AUDIT_EXCEEDANCES = 65
+P_AUDIT_FAILURES = 28
+P_AUDIT_LIMIT = 69
+MAX_PAIRS = 47990
+SEED_NAMESPACE = "20261204-v7-endpoint-confirmation-v1"
+
+
+def schedule(root, output, group, stage, action, **kwargs):
+    return submit(root, output, group, stage, action, entrypoint=__file__, job_prefix="v7-conf", **kwargs)
+
+
+def check_plan():
+    priority = sum(r[4] for r in PRIORITY)
+    main = priority + sum(r[4] for r in REMAINING)
+    names = {r[0] for r in (*PRIORITY, *REMAINING)}
+    targets = {r[1:3] for r in (*PRIORITY, *REMAINING)}
+    if (len(names), len(targets), priority, main, main + K_RESERVE + P_RESERVE) != (8, 5, 19197, 38392, MAX_PAIRS):
+        raise ValueError("The campaign differs from the approved anchor inventory or pair budget")
+    return targets
+
+
+def check_seeds(output, prior):
+    audit_seeds(output, prior, older=(prior.parent / FOLLOWUP, prior.parent / FULL_RANGE), max_pairs=MAX_PAIRS)
+
+
+def preflight(output, source, stage3, prior, model, base, grid):
+    code = Path(__file__).resolve().parent
+    verify_hashes(source, stage3, code / "stage3_manifest.sha256")
+    verify_archive(prior, code / "confirmation_prior.sha256")
+    endpoints = sides(model, base, grid, read(prior / "tested_values.tsv"))
+    replay_sides(prior, endpoints)
+    if len(endpoints) != 28 or {side_key(r) for r in endpoints if r["status"] == "Unresolved"} != check_plan():
+        raise ValueError("The sealed V7 endpoint inventory differs from the five approved directions")
+    baseline, = read(source / "F16_w1/baseline/best.tsv")
+    loss, error, _ = exact_score(model, base)
+    _, agrees = qualified(model, read(source / "F16_w1/baseline/attempts.tsv"))
+    margin = float(min(model.supply(base)[0]))
+    if not agrees or margin < 0 or abs(loss - float(baseline["loss"])) > 1e-6:
+        raise ValueError("The unrestricted fit did not pass four-readout replay")
+    write(output / "baseline_replay.tsv", [dict(status="Verified", baseline=loss, independent_error=error,
+          minimum_supply=margin, independent_starts_agree=agrees, prior_directions=28)])
+
+
+def all_points(output, prior):
+    points = read(prior / "tested_values.tsv")
+    for group in GROUPS:
+        path = output / group / "calibration"
+        if (path / "anchor_results.tsv").exists():
+            rows = read(path / "prepared.tsv")
+            results = read(path / "anchor_results.tsv")
+            if [r["anchor"] for r in rows] != [r["anchor"] for r in results]:
+                raise ValueError(f"The collected anchors differ from the registered group: {group}")
+            points = apply_results(points, rows, results)
+    return points
+
+
+def candidate_generators(archive, prior, output):
+    catalog = anchor_catalog(archive, prior.parent / FULL_RANGE)
+    for run in (prior.parent / FOLLOWUP, prior, output):
+        catalog.update({p.parent.name: p.parent for p in run.glob("*/*/work/*/anchors/*/generator.tsv")})
+    return catalog
+
+
+def archived_generator(model, original, point, parameter, coord):
+    design, = read(original / "design.tsv")
+    if (design["parameter"] != parameter or abs(float(design["coordinate"]) - coord) > TOL
+            or any(design[k] != point[k] for k in ("generator_hash", "seed_hash", "flow_hash"))
+            or digest(original / "generator.tsv") != design["generator_hash"]
+            or digest(original / "seeds.tsv") != design["seed_hash"]
+            or sha256(model.mass.tobytes()).hexdigest() != design["flow_hash"]
+            or design["nflow"] != "16" or design["weight"] != "1"):
+        raise ValueError(f"The archived generating fit differs from sealed V7 evidence: {original.name}")
+    return design
+
+
+def verify_witness(model, original, bank):
+    fit, agrees = qualified(model, read(bank))
+    if not agrees or np.max(np.abs(saved(model, fit) - load_vector(model, original / "generator.tsv"))) > 1e-10:
+        raise ValueError(f"The archived generating fit has no matching independent-start witness: {original.name}")
+
+
+def prepare_one(place, spec, model_context, points, direction, catalog):
+    source, _, _, _, model, base, _ = model_context
+    name, parameter, side, value, total, previous = spec
+    j = model.par.indices[parameter]
+    natural = model.par.unpack(base)[0][model.par.slots]
+    natural[j] = value
+    coordinate = float(model.par.normal(natural)[j])
+    if not math.isclose(native(model, base, parameter, coordinate), value, rel_tol=1e-12):
+        raise ValueError(f"The fixed value cannot be represented: {name}")
+    if direction["status"] != "Unresolved":
+        raise ValueError(f"The direction is already resolved: {name}")
+    edge = direction["excluded_coordinate"] or (0.0 if side == "Lower" else 1.0)
+    lo, hi = sorted((float(direction["retained_coordinate"]), float(edge)))
+    hits = [p for p in points if p["parameter"] == parameter and abs(float(p["coordinate"]) - coordinate) <= TOL]
+    if previous:
+        if len(hits) != 1 or hits[0]["anchor"] != previous or hits[0]["decision"] != "Inconclusive":
+            raise ValueError(f"The proposed repeat is not the approved unresolved anchor: {name}")
+        coord = float(hits[0]["coordinate"])
+        if not math.isclose(float(hits[0]["fixed_value"]), value, rel_tol=1e-12):
+            raise ValueError(f"The archived value differs from the registered repeat: {name}")
+        coordinate = coord
+    elif hits or not lo < coordinate < hi:
+        raise ValueError(f"The new anchor already exists or lies outside its active bracket: {name}")
+
+    folder = place / "work" / name
+    anchor = folder / "anchors" / name
+    namespace = f"{SEED_NAMESPACE}-{name}-{total}"
+    bank = source / WITNESSES[name] if name in WITNESSES else None
+    if previous:
+        original = catalog[previous]
+        archived_generator(model, original, hits[0], parameter, coordinate)
+        witness = {
+            N_ARCHIVE: original / "null_attempts.tsv",
+            P_ARCHIVE: source / "F16_w1/p_mis_base/point_07.tsv",
+        }.get(previous)
+        if previous == K_ARCHIVE:
+            witness = catalog["range_r001_k_o_mis_upper"] / "null_attempts.tsv"
+        verify_witness(model, original, witness)
+        replay_and_seed(source, model, original, anchor, total, namespace)
+        ready = True
+    else:
+        candidates = [p for p in points if p["parameter"] == parameter and p["anchor"] in catalog
+                      and p["decision"] in {"Retained", "Excluded"}]
+        nearest = [min(flank, key=lambda p: abs(float(p["coordinate"]) - coordinate))
+                   for flank in ([p for p in candidates if float(p["coordinate"]) < coordinate],
+                                 [p for p in candidates if float(p["coordinate"]) > coordinate]) if flank]
+        starts = [load_vector(model, catalog[p["anchor"]] / "generator.tsv") for p in nearest]
+        if bank:
+            witness, agrees = qualified(model, read(bank))
+            if not agrees:
+                raise ValueError(f"The verified grid fit failed the production qualification gate: {name}")
+            coordinate = float(saved(model, witness)[j])
+            if not math.isclose(native(model, base, parameter, coordinate), value, rel_tol=1e-12):
+                raise ValueError(f"The verified grid fit moved the registered fixed value: {name}")
+        ready = prepare_anchor(model, source, anchor, parameter, value, coordinate, total=total,
+                               seed_namespace=namespace, continuation_starts=starts, observed_bank=bank)
+    checksum = ""
+    if ready:
+        design, = read(anchor / "design.tsv")
+        checksum = digest(anchor / "seeds.tsv")
+        if (len(read(anchor / "seeds.tsv")) != total or checksum != design["seed_hash"]
+                or abs(float(design["coordinate"]) - coordinate) > TOL):
+            raise ValueError(f"The seed list or design differs from the approved anchor: {name}")
+    row = dict(anchor=name, parameter=parameter, side=side, fixed_value=value, coordinate=coordinate,
+               denominator=total, prior_anchor=previous, status="Ready" if ready else "Observed fit unresolved",
+               seeds=total if ready else 0, seed_sha256=checksum)
+    write(folder / "preparation.tsv", [row])
+    return row
+
+
+def write_complete(output, group, reason):
+    write(output / group / "complete.tsv", [dict(status="Complete", reason=reason)])
+
+
+def k_midpoint(direction):
+    if not direction["width"] or not 0.02 + TOL < float(direction["width"]) <= 0.04 + TOL:
+        return None
+    return (float(direction["retained_coordinate"]) + float(direction["excluded_coordinate"])) / 2
+
+
+def reserve_specs(group, output, model, base, index):
+    if group == "k_reserve":
+        coord = k_midpoint(index[("k_o_mis", "Upper")])
+        if coord is None:
+            raise ValueError("The k_o_mis midpoint reserve gate is absent")
+        return (("k_o_mis_upper_confirmation_midpoint", "k_o_mis", "Upper",
+                 native(model, base, "k_o_mis", coord), K_RESERVE, ""),)
+    audit, = read(output / "p_reserve/diagnostic/quality_receipt.tsv")
+    if audit["gate"] != "Passed":
+        raise ValueError("The archived p_mis_base numerical quality gate did not pass")
+    return (("p_mis_base_lower_7533e7_confirm", "p_mis_base", "Lower",
+             0.0007533150951473333, P_RESERVE, P_ARCHIVE),)
+
+
+def prepare_calibration(root, output, group, model_context):
+    source, archive, stage3, prior, model, base, grid = model_context
+    if group == "priority":
+        preflight(output, source, stage3, prior, model, base, grid)
+    if not (output / "baseline_replay.tsv").is_file():
+        raise ValueError("The baseline has no verified four-readout replay")
+    if group == "remaining" and not (output / "priority/calibration/pair_job.tsv").is_file():
+        raise ValueError("The priority pair array has not been submitted")
+    points = all_points(output, prior)
+    index = {side_key(row): row for row in sides(model, base, grid, points)}
+    if group in {"priority", "remaining"}:
+        specs = PRIORITY if group == "priority" else REMAINING
+    else:
+        specs = reserve_specs(group, output, model, base, index)
+
+    catalog = candidate_generators(archive, prior, output)
+    place = output / group / "calibration"
+    receipt = place / "prepared.tsv"
+    if not receipt.exists():
+        prepared = []
+        for spec in specs:
+            recorded = place / "work" / spec[0] / "preparation.tsv"
+            prepared.append(read(recorded)[0] if recorded.exists() else
+                            prepare_one(place, spec, model_context, points, index[spec[1:3]], catalog))
+        write(receipt, prepared)
+    prepared = read(receipt)
+    if [(r["anchor"], int(r["denominator"])) for r in prepared] != [(s[0], s[4]) for s in specs]:
+        raise ValueError("The preparation receipt changed after step registration")
+    check_seeds(output, prior)
+    tasks = make_manifest(prepared)
+    dependency = ""
+    if tasks:
+        manifest = place / "array_task_manifest.tsv"
+        if manifest.exists():
+            frozen = [dict(task_id=int(r["task_id"]), anchor=r["anchor"], replicate=int(r["replicate"]))
+                      for r in read(manifest)]
+            if frozen != tasks:
+                raise ValueError("The array task manifest changed after preparation")
+        else:
+            write(manifest, tasks)
+        dependency = "afterany:" + schedule(root, output, group, "calibration", "pair", tasks=len(tasks))
+    if group == "priority" and tasks:
+        schedule(root, output, "remaining", "calibration", "prepare")
+    elif group == "priority":
+        for blocked in GROUPS[1:]:
+            write_complete(output, blocked, "No priority generating fit passed qualification")
+    schedule(root, output, group, "calibration", "collect", dependency=dependency)
+
+
+def make_manifest(prepared):
+    tasks = ((r["anchor"], i) for r in prepared if r["status"] == "Ready"
+             for i in range(1, int(r["denominator"]) + 1))
+    return [dict(task_id=j, anchor=anchor, replicate=i) for j, (anchor, i) in enumerate(tasks, 1)]
+
+
+def collect_calibration(root, output, group, model_context):
+    source, _, _, prior, model, base, grid = model_context
+    place = output / group / "calibration"
+    result_file = place / "anchor_results.tsv"
+    if not result_file.exists():
+        template = read(prior / "tested_values.tsv")[0]
+        results = []
+        for row in read(place / "prepared.tsv"):
+            folder = place / "work" / row["anchor"]
+            result, _, _ = collect_pairs(folder, row, template)
+            if row["status"] == "Ready":
+                result, _ = frozen_recovery(source, folder / "anchors" / row["anchor"], result,
+                                           place / "recovery" / row["anchor"])
+            results.append(result)
+        write(result_file, results)
+    if group == "remaining":
+        results = {r["anchor"]: r for r in read(result_file)}
+        current = {side_key(r): r for r in sides(model, base, grid, all_points(output, prior))}
+        if k_midpoint(current[("k_o_mis", "Upper")]) is not None:
+            schedule(root, output, "k_reserve", "calibration", "prepare")
+        else:
+            write_complete(output, "k_reserve", "The updated normalized bracket is outside the midpoint reserve range")
+        if results[P_ANCHOR]["decision"] == "Retained":
+            schedule(root, output, "p_reserve", "diagnostic", "prepare")
+        else:
+            write_complete(output, "p_reserve", "The main p_mis_base anchor was not retained")
+    write_complete(output, group, "All registered calibration tests collected")
+    publish(output, prior, model, base, grid)
+
+
+def p_archive(prior):
+    return prior / "remaining/calibration/work" / P_ARCHIVE / "anchors" / P_ARCHIVE
+
+
+def prepare_p_diagnostic(root, output, model_context):
+    _, _, _, prior, model, base, grid = model_context
+    original = p_archive(prior)
+    point, = (r for r in read(prior / "tested_values.tsv") if r["anchor"] == P_ARCHIVE)
+    design = archived_generator(model, original, point, "p_mis_base", float(point["coordinate"]))
+    ledger = {int(r["replicate"]): r for r in outcomes(original)}
+    summary = summarize_draws(P_ARCHIVE, design, list(ledger.values()), total=P_AUDIT_TOTAL)
+    if ([int(summary[k]) for k in ("processed", "exceedances", "unresolved", "unrun")]
+            != [P_AUDIT_TOTAL, P_AUDIT_EXCEEDANCES, P_AUDIT_FAILURES, 0]
+            or summary["decision"] != "Inconclusive" or any(str(summary[k]) != point[k] for k in
+            ("processed", "verified", "exceedances", "unresolved", "unrun", "decision"))):
+        raise ValueError("The p_mis_base diagnostic differs from the sealed 1,599-pair archive")
+    manifest = []
+    ineligible = []
+    for rep, row in sorted(ledger.items()):
+        if row["status"] != "unresolved":
+            continue
+        folder = original / "draws" / f"{rep:03d}"
+        arms = ",".join(failed_arms(row))
+        if digest(folder / "observations.tsv") != row["dataset_hash"]:
+            raise ValueError(f"The archived p_mis_base observation hash changed: {rep}")
+        if row["nested"] != "True" or not arms:
+            ineligible.append(dict(replicate=rep, failed_arms=arms, nested=row["nested"]))
+            continue
+        manifest.append(dict(task_id=len(manifest) + 1, replicate=rep, dataset_hash=row["dataset_hash"],
+                             pair_hash=digest(folder / "pair.tsv"), failed_arms=arms))
+    if len(manifest) + len(ineligible) != P_AUDIT_FAILURES:
+        raise ValueError("The diagnostic contains an unregistered number of archived failures")
+    place = output / "p_reserve/diagnostic"
+    if ineligible:
+        write(place / "ineligible_pairs.tsv", ineligible)
+    if P_AUDIT_EXCEEDANCES + len(ineligible) > P_AUDIT_LIMIT:
+        write_complete(output, "p_reserve", "Ineligible archived failures prevent the quality gate from passing")
+        publish(output, prior, model, base, grid)
+        return
+    write(place / "frozen_manifest.tsv", manifest)
+    job = schedule(root, output, "p_reserve", "diagnostic", "pair", tasks=len(manifest))
+    schedule(root, output, "p_reserve", "diagnostic", "collect", dependency="afterany:" + job)
+
+
+def p_diagnostic_worker(root, output):
+    _, _, _, prior, model, base, _ = context(root, PREVIOUS)
+    place = output / "p_reserve/diagnostic"
+    manifest = read(place / "frozen_manifest.tsv")
+    i = int(os.environ["SLURM_ARRAY_TASK_ID"])
+    if not 1 <= i <= len(manifest) or int(manifest[i - 1]["task_id"]) != i:
+        raise ValueError("The array index is outside the p_mis_base engineering diagnostic manifest")
+    row = manifest[i - 1]
+    original = p_archive(prior)
+    rep = int(row["replicate"])
+    folder = original / "draws" / f"{rep:03d}"
+    pair, = read(folder / "pair.tsv")
+    if (digest(folder / "pair.tsv") != row["pair_hash"] or pair["dataset_hash"] != row["dataset_hash"]
+            or ",".join(failed_arms(pair)) != row["failed_arms"]):
+        raise ValueError("The frozen diagnostic pair failed its checksum or failed-arm check")
+    design, = read(original / "design.tsv")
+    x = load_vector(model, original / "generator.tsv")
+    fixed = mapping(model, "p_mis_base", float(design["coordinate"]), x)
+    scaling = np.array([float(r["scale"]) for r in read(original / "solver_scaling.tsv")])
+    dest = place / "pairs" / f"{rep:03d}"
+    receipt = dest / "recovery.tsv"
+    if not receipt.exists():
+        write(receipt, [recover_pair(model, folder, dest, pair, fixed, x, base, scaling)])
+
+
+def p_audit_gate(rows, ineligible=0):
+    unresolved = ineligible + sum(row["disposition"] == "Unresolved" for row in rows)
+    verified_exceeds = P_AUDIT_EXCEEDANCES + sum(row["disposition"] == "Exceedance" for row in rows)
+    return verified_exceeds, unresolved, verified_exceeds + unresolved <= P_AUDIT_LIMIT
+
+
+def collect_p_diagnostic(root, output, model_context):
+    _, _, _, prior, model, base, grid = model_context
+    place = output / "p_reserve/diagnostic"
+    design, = read(p_archive(prior) / "design.tsv")
+    rows = []
+    for entry in read(place / "frozen_manifest.tsv"):
+        receipt = place / "pairs" / f'{int(entry["replicate"]):03d}' / "recovery.tsv"
+        row = read(receipt)[0] if receipt.exists() else {}
+        if row and row["dataset_hash"] != entry["dataset_hash"]:
+            raise ValueError("Recovered pair disagrees with the sealed diagnostic manifest")
+        verified = row.get("status") == "verified" and row.get("nested") == "True"
+        disposition = "Unresolved"
+        if verified:
+            disposition = "Exceedance" if float(row["statistic"]) >= float(design["observed_rise"]) else "Nonexceedance"
+        rows.append(dict(entry, disposition=disposition, new_starts=row.get("recovery_starts", 0),
+                         cpu_seconds=row.get("recovery_cpu_seconds", 0)))
+    ineligible = place / "ineligible_pairs.tsv"
+    ineligible_count = len(read(ineligible)) if ineligible.exists() else 0
+    if len(rows) + ineligible_count != P_AUDIT_FAILURES:
+        raise ValueError("The frozen audit manifest has changed")
+    exceeds, unresolved, passed = p_audit_gate(rows, ineligible_count)
+    write(place / "quality_results.tsv", rows)
+    write(place / "quality_receipt.tsv", [dict(gate="Passed" if passed else "Not passed", frozen_pairs_reviewed=len(rows),
+          original_pairs=P_AUDIT_TOTAL, verified_exceedances=exceeds, unresolved=unresolved,
+          ineligible=ineligible_count, upper_count=exceeds + unresolved, limit=P_AUDIT_LIMIT,
+          original_decision="Inconclusive",
+          scope="Engineering gate only", new_pairs=0)])
+    if passed:
+        schedule(root, output, "p_reserve", "calibration", "prepare")
+    else:
+        write_complete(output, "p_reserve", "The frozen-sample upper exceedance count remained above 69")
+        publish(output, prior, model, base, grid)
+
+
+def publish(output, prior, model, base, grid):
+    with (output / ".publish.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (output / "run_receipt.tsv").exists() or not all((output / g / "complete.tsv").exists() for g in GROUPS):
+            return
+        check_seeds(output, prior)
+        points = all_points(output, prior)
+        endpoints = sides(model, base, grid, points)
+        previous = {side_key(row): row for row in read(prior / "direction_evidence.tsv")}
+        results = [r for p in sorted(output.glob("*/calibration/anchor_results.tsv")) for r in read(p)]
+        anchor_sides = {r["anchor"]: side_key(r) for p in output.glob("*/calibration/prepared.tsv") for r in read(p)}
+        evidence = []
+        for row in endpoints:
+            key = side_key(row)
+            old = previous[key]
+            reviewed = [r for r in results if anchor_sides[r["anchor"]] == key]
+            reason = row["reason"]
+            if row["status"] == "Unresolved":
+                reason = "Approved tests exhausted. " + ". ".join(f'{r["fixed_value"]}: {r["decision"]}' for r in reviewed)
+                reserve = {("k_o_mis", "Upper"): "k_reserve", ("p_mis_base", "Lower"): "p_reserve"}.get(key)
+                if reserve:
+                    reason += ". " + read(output / reserve / "complete.tsv")[0]["reason"]
+                if not reviewed:
+                    reason = "No calibration released because the priority generating fits did not qualify"
+            evidence.append(dict(row, previous_status=old["status"], previous_retained=old["retained"],
+                                 previous_excluded=old["excluded"], previous_width=old["width"],
+                                 followup_anchors=" ".join(r["anchor"] for r in reviewed),
+                                 range_disposition=row["status"], range_stop_reason=reason))
+        write(output / "anchor_results.tsv", results)
+        write(output / "tested_values.tsv", points)
+        write(output / "endpoint_status.tsv", endpoints)
+        write(output / "direction_evidence.tsv", evidence)
+        ranges_table(output, evidence)
+        scheduled = sum(int(read(p)[0]["tasks"]) for p in output.glob("*/calibration/pair_job.tsv"))
+        registered = sum(int(r["denominator"]) for p in output.glob("*/calibration/prepared.tsv")
+                         for r in read(p) if r["status"] == "Ready")
+        if scheduled != registered or scheduled > MAX_PAIRS:
+            raise ValueError("Slurm submissions differ from the approved pair inventory")
+        quality = output / "p_reserve/diagnostic/quality_results.tsv"
+        technical = read(quality) if quality.exists() else []
+        write(output / "run_receipt.tsv", [dict(status="Complete", parameters=14, directions=28,
+              unresolved_directions=sum(r["status"] == "Unresolved" for r in endpoints),
+              scheduled_pairs=scheduled, verified_pairs=sum(int(r["verified"]) for r in results),
+              processed_pairs=sum(int(r["processed"]) for r in results),
+              pair_and_recovery_core_hours=sum(float(r["core_hours"]) for r in results),
+              p_mis_base_frozen_audit_pairs=len(technical),
+              p_mis_base_frozen_audit_core_hours=sum(float(r["cpu_seconds"]) for r in technical) / 3600,
+              anchor_count=len(results),
+              condition="V7 four readouts with 16 fixed flow samples and strict donor inheritance")])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("group", choices=GROUPS)
+    parser.add_argument("stage", choices=("calibration", "diagnostic"))
+    parser.add_argument("action", choices=("prepare", "pair", "collect"))
+    args = parser.parse_args()
+    root, output, group, stage, action = args.root, args.output, args.group, args.stage, args.action
+    if stage == "diagnostic" and group != "p_reserve":
+        raise ValueError("Only the p_mis_base reserve has a frozen-pair diagnostic")
+    if action == "pair":
+        if stage == "diagnostic":
+            p_diagnostic_worker(root, output)
+        else:
+            worker(root, output, group, stage)
+        return
+    (output / group).mkdir(parents=True, exist_ok=True)
+    (output / "logs").mkdir(exist_ok=True)
+    with (output / group / ".controller.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        info = context(root, PREVIOUS)
+        if stage == "diagnostic":
+            if action == "prepare":
+                prepare_p_diagnostic(root, output, info)
+            else:
+                collect_p_diagnostic(root, output, info)
+        elif action == "prepare":
+            prepare_calibration(root, output, group, info)
+        else:
+            collect_calibration(root, output, group, info)
+
+
+if __name__ == "__main__":
+    main()

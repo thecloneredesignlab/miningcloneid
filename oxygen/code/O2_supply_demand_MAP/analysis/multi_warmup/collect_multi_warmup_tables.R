@@ -245,7 +245,7 @@ assign_final_basins <- function(ratio_long, out_dir) {
 profile_feature_cols <- c(paste0("log10_ratio_", c(
   "O2_crit", "alpha_o2", "mu_hp", "p_misseg", "k_o_mis",
   "buffer_smax", "buffer_beta", "buffer_n_exp", "n_O",
-  "gamma_growth", "lam_max", "p_mis_base", "p_wgd", "gamma_mu"
+  "gamma_growth", "lam_max", "p_mis_base", "p_wgd_base", "gamma_mu"
 )), invivo_only_oxygen_feature_cols)
 profile_ratio_parameters <- sub("^log10_ratio_", "", profile_feature_cols[grepl("^log10_ratio_", profile_feature_cols)])
 
@@ -281,6 +281,7 @@ read_warmup_profile_from_seed <- function(seed_dir) {
   out <- rep(NA_real_, length(profile_feature_cols))
   names(out) <- profile_feature_cols
 
+  if (!"p_wgd_base" %in% tab$parameter) tab$parameter[tab$parameter == "p_wgd"] <- "p_wgd_base"
   for (pname in profile_ratio_parameters) {
     delta_row <- tab[is_delta & as.character(tab$parameter) == pname, , drop = FALSE]
     center_row <- tab[!is_delta & as.character(tab$parameter) == pname, , drop = FALSE]
@@ -333,6 +334,7 @@ read_final_profile_from_seed <- function(seed_dir) {
 
   soft <- read_table_optional(file.path(seed_dir, "joint_soft_coupling.tsv"))
   if (!is.null(soft) && is.data.frame(soft) && nrow(soft) && "parameter" %in% names(soft)) {
+    soft$parameter[soft$parameter == "p_wgd"] <- "p_wgd_base"
     for (pname in profile_ratio_parameters) {
       row <- soft[as.character(soft$parameter) == pname, , drop = FALSE]
       if (!nrow(row)) next

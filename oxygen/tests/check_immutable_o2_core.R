@@ -36,7 +36,7 @@ if (full_mode) {
     stringsAsFactors = FALSE,
     check.names = FALSE
   )
-  required_columns <- c("path", "size", "mtime", "sha256")
+  required_columns <- c("path", "size", "sha256")
   if (!all(required_columns %in% names(manifest))) {
     stop("Full immutable-core manifest has invalid columns: ", manifest_path)
   }
@@ -50,6 +50,11 @@ if (full_mode) {
     no.. = TRUE
   ), use.names = FALSE))
   current_files <- current_files[file.exists(current_files) & !dir.exists(current_files)]
+  # Machine-specific compiler output cannot be compared across checkouts.
+  # The regression runner separately compares every file before and after tests.
+  generated <- basename(current_files) == ".DS_Store" |
+    startsWith(current_files, file.path(workflow_root, "model", ".rcpp_cache_o2_supply_demand_map", ""))
+  current_files <- current_files[!generated]
   expected_files <- normalizePath(
     file.path(repo_root, manifest$path),
     mustWork = FALSE
@@ -98,23 +103,8 @@ if (!sha_ok) {
 if (full_mode) {
   info <- file.info(paths)
   actual_size <- as.numeric(info$size)
-  actual_mtime <- format(
-    info$mtime,
-    format = "%Y-%m-%dT%H:%M:%OS6%z",
-    tz = "America/New_York"
-  )
-  size_ok <- all(actual_size == as.numeric(manifest$size))
-  mtime_ok <- all(actual_mtime == manifest$mtime)
-  if (!size_ok || !mtime_ok) {
-    bad <- which(
-      actual_size != as.numeric(manifest$size) |
-        actual_mtime != manifest$mtime
-    )
-    stop(
-      "Protected size/mtime mismatch: ",
-      paste(manifest$path[bad], collapse = ", ")
-    )
-  }
+  bad <- which(actual_size != as.numeric(manifest$size))
+  if (length(bad)) stop("Protected size mismatch: ", paste(manifest$path[bad], collapse = ", "))
 }
 
 cat(

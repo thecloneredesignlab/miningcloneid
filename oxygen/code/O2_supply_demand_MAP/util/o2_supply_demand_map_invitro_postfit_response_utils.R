@@ -26,7 +26,8 @@ ivt_sim_build_functional_response_context <- function(run_params, cfg) {
     1e-12
   )
   boundary <- as.character(ivt_sim_first_non_null(run_params$boundary, "drop"))
-  p_wgd <- as.numeric(ivt_sim_first_non_null(run_params$p_wgd, 0))
+  run_params <- o2sd_normalize_wgd(run_params)
+  run_params$ploidy_O2_death <- ploidy_death
   buffer_smax <- as.numeric(
     ivt_sim_first_non_null(run_params$buffer_smax, cfg$buffer_smax_init, 1)
   )
@@ -60,7 +61,9 @@ ivt_sim_build_functional_response_context <- function(run_params, cfg) {
         )),
         p_misseg = as.numeric(ivt_sim_first_non_null(run_params$p_misseg, 0)),
         k_o_mis = as.numeric(ivt_sim_first_non_null(run_params$k_o_mis, 50)),
-        p_wgd = p_wgd,
+        p_wgd_base = run_params$p_wgd_base,
+        p_wgd = run_params$p_wgd,
+        k_o_wgd = ivt_sim_first_non_null(run_params$k_o_wgd, 0),
         boundary = boundary,
         eps_tail = 1e-8,
         buffer_smax = buffer_smax,
@@ -127,6 +130,7 @@ ivt_sim_build_functional_response_context <- function(run_params, cfg) {
       N = n,
       O2_crit = o2_crit
     ))
+    pw <- .p_wgd_of_O2(o2, run_params, n, o2_crit)
     extras <- matrix(NA_real_, nrow = length(o2), ncol = 6L)
     colnames(extras) <- c(
       "dead_buffer_rate",
@@ -150,6 +154,10 @@ ivt_sim_build_functional_response_context <- function(run_params, cfg) {
     data.frame(
       O2 = o2,
       N = n,
+      p_wgd_base = run_params$p_wgd_base,
+      p_wgd_induced = pw - run_params$p_wgd_base,
+      p_wgd_effective = pw,
+      wgd_flux = pmax(proliferation, 0) * pw,
       proliferation_rate = pmax(proliferation, 0),
       death_rate = pmax(death, 0),
       buffer_death_rate = pmax(extras[, "dead_buffer_rate"], 0),

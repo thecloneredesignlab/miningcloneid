@@ -481,6 +481,12 @@ plot_functional_response_curves <- function(simulation_dir, cfg, out_dir) {
         ggsave(file.path(out_dir, filename), p, width = 10, height = 7)
         invisible(TRUE)
     }
+    if ("p_wgd_effective" %in% names(o2_curve_multi)) {
+        save_o2_curve_plot("p_wgd_effective", "In vivo WGD probability is constant across oxygen and ploidy",
+                           "Probability per division", "oxygen_vs_wgd_probability.pdf")
+        save_o2_curve_plot("wgd_flux", "WGD event rate across oxygen levels",
+                           "Events per viable cell per day", "oxygen_vs_wgd_flux.pdf")
+    }
     save_o2_curve_plot("ms_rate", "Effective Oxygen vs Missegregation Rate", "Missegregation rate",
                        "oxygen_vs_missegregation_rate_multi_ploidy.pdf")
     save_o2_curve_plot("proliferation_rate", "Effective Oxygen vs Proliferation Rate", "Proliferation rate",

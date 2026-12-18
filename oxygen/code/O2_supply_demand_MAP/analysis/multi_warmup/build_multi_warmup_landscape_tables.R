@@ -85,6 +85,7 @@ read_best_params <- function(seed_dir) {
     stop("best_params.tsv must contain parameter/value columns: ", path, call. = FALSE)
   }
   vals <- suppressWarnings(as.numeric(tab$value))
+  if (!"p_wgd_base" %in% tab$parameter) tab$parameter[tab$parameter == "p_wgd"] <- "p_wgd_base"
   stats::setNames(vals, as.character(tab$parameter))
 }
 
@@ -95,14 +96,14 @@ invivo_parameter_transform_map <- function() {
     param_symbol = c(
       "lam_max", "p_mis_base", "p_misseg", "k_o_mis",
       "buffer_smax", "buffer_beta", "buffer_n_exp",
-      "p_wgd", "o2_S0", "kappa_O", "eta_o2", "rho_2N",
+      "p_wgd_base", "o2_S0", "kappa_O", "eta_o2", "rho_2N",
       "alpha_o2", "gamma_growth", "mu_hp", "gamma_mu",
       "O2_crit", "n_O", "tau_O2", "k_clear", "sigma_burden"
     ),
     param_name = c(
       "log10_lam_max", "log10_p_mis_base", "log10_p_misseg", "log10_k_o_mis",
       "buffer_smax", "log10_buffer_beta", "log10_buffer_n_exp",
-      "log10_p_wgd", "log10_o2_S0", "log10_kappa_O", "log10_eta_o2", "log10_rho_2N",
+      "log10_p_wgd_base", "log10_o2_S0", "log10_kappa_O", "log10_eta_o2", "log10_rho_2N",
       "log10_alpha_o2", "gamma_growth", "log10_mu_hp", "gamma_mu",
       "log10_O2_crit", "n_O", "log10_tau_O2", "log10_k_clear", "log10_sigma_burden"
     ),
@@ -120,6 +121,7 @@ invivo_parameter_transform_map <- function() {
 transform_param_slot <- function(value, transform, param_symbol, slot_label) {
   value <- suppressWarnings(as.numeric(value))
   if (!is.finite(value) || is.na(value)) stop("Non-finite ", slot_label, " for parameter ", param_symbol, call. = FALSE)
+  if (identical(transform, "per_thousand")) return(1000 * value)
   if (identical(transform, "log10")) {
     if (value <= 0) stop(param_symbol, " ", slot_label, " must be > 0 for log10 transform.", call. = FALSE)
     return(log10(value))
@@ -134,6 +136,7 @@ convert_symbol_parameter_table <- function(tab, path, transform_map, label) {
   estimate_col <- if ("use_invitro_fit" %in% names(tab)) "use_invitro_fit" else "estimate"
   if (!estimate_col %in% names(tab)) stop("parameter_table_input.csv must contain use_invitro_fit or estimate in ", path, call. = FALSE)
   tab$param_symbol <- trimws(as.character(tab$param_symbol))
+  if (!"p_wgd_base" %in% tab$param_symbol) tab$param_symbol[tab$param_symbol == "p_wgd"] <- "p_wgd_base"
   map <- transform_map
   tab <- merge(map, tab, by = "param_symbol", all.x = FALSE, all.y = FALSE, sort = FALSE)
   tab <- tab[match(map$param_symbol, tab$param_symbol, nomatch = 0L), , drop = FALSE]
@@ -224,12 +227,16 @@ build_de_initialpop <- function(np, lower, upper, init_use, mode = "uniform") {
 }
 
 inverse_transform_column <- function(param_name, x) {
+  if (startsWith(param_name, "per_thousand_")) return(as.numeric(x) / 1000)
   if (startsWith(param_name, "log10_")) return(10^as.numeric(x))
   as.numeric(x)
 }
 
 initial_population_natural <- function(seed_dir, seed, metrics, best_names, dataset = "invivo", parameter_table_fallback = "") {
   param_table <- read_param_table(seed_dir, dataset = dataset, fallback_path = parameter_table_fallback)
+  if (!"p_wgd_base" %in% param_table$param_prototype) {
+    param_table$param_prototype[param_table$param_prototype == "p_wgd"] <- "p_wgd_base"
+  }
   opt_tab <- param_table[param_table$estimate, , drop = FALSE]
   if (!nrow(opt_tab)) stop("No estimated parameters in parameter table for ", seed_dir, call. = FALSE)
   param_names <- as.character(opt_tab$param_name)
@@ -506,12 +513,12 @@ umap_parameter_set <- function(dataset) {
     return(c(
       "O2_crit", "mu_hp", "p_misseg", "k_o_mis", "buffer_smax", "buffer_beta",
       "buffer_n_exp", "n_O", "alpha_o2", "gamma_growth", "lam_max", "p_mis_base",
-      "p_wgd", "gamma_mu"
+      "p_wgd_base", "p_wgd", "k_o_wgd", "gamma_mu"
     ))
   }
   c(
     "lam_max", "p_mis_base", "p_misseg", "k_o_mis", "buffer_smax", "buffer_beta",
-    "buffer_n_exp", "p_wgd", "o2_S0", "kappa_O", "eta_o2", "alpha_o2",
+    "buffer_n_exp", "p_wgd_base", "o2_S0", "kappa_O", "eta_o2", "alpha_o2",
     "gamma_growth", "mu_hp", "gamma_mu", "O2_crit", "n_O", "k_clear"
   )
 }
@@ -520,7 +527,7 @@ umap_log10_parameter_set <- function(dataset) {
   intersect(
     c(
       "lam_max", "p_mis_base", "p_misseg", "k_o_mis", "buffer_beta", "buffer_n_exp",
-      "p_wgd", "o2_S0", "kappa_O", "eta_o2", "alpha_o2", "mu_hp", "O2_crit", "k_clear"
+      "p_wgd_base", "k_o_wgd", "o2_S0", "kappa_O", "eta_o2", "alpha_o2", "mu_hp", "O2_crit", "k_clear"
     ),
     umap_parameter_set(dataset)
   )

@@ -194,6 +194,7 @@ invitro_parameter_transform_map <- o2sd_invitro_parameter_transform_map
 transform_invitro_bound <- function(x, transform, param_symbol) {
   x <- suppressWarnings(as.numeric(x))
   if (!is.finite(x)) return(NA_real_)
+  if (identical(transform, "per_thousand")) return(1000 * x)
   if (identical(transform, "log10")) {
     if (x <= 0) stop("In vitro parameter '", param_symbol, "' must have positive bounds for log10 transform.")
     return(log10(x))
@@ -215,6 +216,11 @@ convert_invitro_parameter_table <- function(tab, path) {
   }
   tab$param_symbol <- trimws(as.character(tab$param_symbol))
   map <- invitro_parameter_transform_map()
+  if (!"p_wgd_base" %in% tab$param_symbol) {
+    legacy <- map$param_symbol == "p_wgd"
+    map$transform[legacy] <- "log10"
+    map$param_name[legacy] <- "log10_p_wgd"
+  }
   tab <- merge(map, tab, by = "param_symbol", all.x = FALSE, all.y = FALSE, sort = FALSE)
   tab <- tab[match(map$param_symbol, tab$param_symbol, nomatch = 0L), , drop = FALSE]
   if (!nrow(tab)) {
@@ -310,6 +316,7 @@ derive_prototype_value <- function(param_name, param_prototype, best_vals) {
 derive_transformed_value <- function(param_name, param_prototype, best_vals) {
   proto_val <- derive_prototype_value(param_name, param_prototype, best_vals)
   if (!is.finite(proto_val)) return(NA_real_)
+  if (startsWith(param_name, "per_thousand_")) return(1000 * proto_val)
   if (startsWith(param_name, "log10_")) {
     if (proto_val <= 0) return(NA_real_)
     return(log10(proto_val))
@@ -420,6 +427,7 @@ build_parameter_long_table <- function(seed, objective, fit_summary_vals, best_v
     prototype_lower_bound <- suppressWarnings(as.numeric(param_table$prototype_lower_bound[[i]]))
     prototype_upper_bound <- suppressWarnings(as.numeric(param_table$prototype_upper_bound[[i]]))
     active_in_fit <- is_active_parameter(param_name, param_prototype, estimate_flag, fit_summary_vals)
+    if (param_prototype == "k_o_wgd" && !isTRUE(lookup_named_num(best_vals, "p_wgd") > 0)) active_in_fit <- FALSE
     met <- compute_boundary_metrics(transformed_value, lower_bound, upper_bound, near_thresh = near_thresh)
     rows[[i]] <- data.frame(
       seed = seed,

@@ -75,7 +75,7 @@ ivt_run_segment_fixed_o2 <- function(segment,
     run_params = run_params
   )
   sim_cfg <- o2_setup$cfg
-  rp <- o2_setup$run_params
+  rp <- o2sd_normalize_wgd(o2_setup$run_params)
 
   init_state_base <- if (!is.null(init_state_override)) {
     as.numeric(init_state_override)
@@ -140,7 +140,9 @@ ivt_run_segment_fixed_o2 <- function(segment,
     p_mis_base = as.numeric(.first_non_null_local(rp$p_mis_base, 1e-5)),
     p_misseg = as.numeric(.first_non_null_local(rp$p_misseg, 0.0)),
     k_o_mis = as.numeric(.first_non_null_local(rp$k_o_mis, 50.0)),
-    p_wgd = as.numeric(.first_non_null_local(rp$p_wgd, 0.0)),
+    p_wgd_base = rp$p_wgd_base,
+    p_wgd = rp$p_wgd,
+    k_o_wgd = .first_non_null_local(rp$k_o_wgd, 0),
     boundary = "drop",
     eps_tail = 1e-8,
     buffer_smax = as.numeric(.first_non_null_local(rp$buffer_smax, sim_cfg$buffer_smax_init, 1.0)),

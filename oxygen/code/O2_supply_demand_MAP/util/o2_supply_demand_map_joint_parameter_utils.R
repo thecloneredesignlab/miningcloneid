@@ -36,7 +36,7 @@ joint_parameter_ratio_param_specs <- function() {
     n_O = list(transform = "identity"),
     lam_max = list(transform = "log10"),
     p_mis_base = list(transform = "log10"),
-    p_wgd = list(transform = "log10"),
+    p_wgd_base = list(transform = "log10"),
     gamma_mu = list(transform = "identity"),
     alpha_o2 = list(transform = "log10"),
     gamma_growth = list(transform = "identity"),
@@ -54,7 +54,7 @@ joint_parameter_ratio_plot_defaults <- o2sd_joint_default_soft_coupling_params
 joint_parameter_ratio_mechanism_map <- function() {
   data.frame(
     parameter = c(
-      "p_mis_base", "p_wgd", "k_o_mis", "p_misseg",
+      "p_mis_base", "p_wgd_base", "k_o_mis", "p_misseg",
       "gamma_mu", "mu_hp",
       "O2_crit", "n_O",
       "alpha_o2", "gamma_growth", "lam_max",
@@ -140,6 +140,7 @@ joint_parameter_ratio_active_params <- function(summary_map) {
     joint_parameter_ratio_summary_value(summary_map, "joint_soft_coupling_params", "")
   )
   if (!length(params)) params <- joint_parameter_ratio_plot_defaults()
+  params[params == "p_wgd"] <- "p_wgd_base"
   unique(params)
 }
 
@@ -247,6 +248,7 @@ joint_parameter_ratio_read_best_values <- function(paths) {
     if (!any(keep)) next
     out <- vals[keep]
     names(out) <- params[keep]
+    if (!"p_wgd_base" %in% names(out)) names(out)[names(out) == "p_wgd"] <- "p_wgd_base"
     attr(out, "source_path") <- normalizePath(path, mustWork = FALSE)
     return(out)
   }
@@ -296,6 +298,7 @@ joint_parameter_ratio_rows_from_warmup_cache <- function(fit_dir, active_params)
 
   tab$is_delta <- grepl("^delta__", tab$param_name)
   tab$parameter <- joint_parameter_ratio_natural_name(tab$param_name)
+  if (!"p_wgd_base" %in% tab$parameter) tab$parameter[tab$parameter == "p_wgd"] <- "p_wgd_base"
   rows <- list()
   for (parameter in intersect(active_params, unique(tab$parameter))) {
     param_rows <- tab[tab$parameter == parameter, , drop = FALSE]
@@ -342,6 +345,7 @@ joint_parameter_ratio_rows_from_soft_coupling <- function(fit_dir, active_params
   }
 
   tab$parameter <- as.character(tab$parameter)
+  tab$parameter[tab$parameter == "p_wgd"] <- "p_wgd_base"
   tab$vivo_natural <- suppressWarnings(as.numeric(tab$vivo_natural))
   tab$vitro_natural <- suppressWarnings(as.numeric(tab$vitro_natural))
   tab$ratio_vivo_to_vitro <- suppressWarnings(as.numeric(tab$ratio_vivo_to_vitro))

@@ -58,13 +58,13 @@ add_plot_labels <- function(df, run_params, condition_pmiss_prefix = "post p_mis
     df$.plot_p_mis_base <- as.numeric(df$p_mis_base)
   }
 
-  baseline_pwgd <- as.numeric(run_params$p_wgd)
+  baseline_pwgd <- as.numeric(run_params$p_wgd_base)
   pwgd_values <- sort(unique(df$.plot_p_wgd))
   pwgd_ratio <- pwgd_values / baseline_pwgd
   pwgd_map <- setNames(
     paste0(
       format_compact_value_label(pwgd_ratio),
-      "x fitted p_wgd (",
+      "x fitted p_wgd_base (",
       format_compact_value_label(pwgd_values),
       ")"
     ),
@@ -299,7 +299,7 @@ plot_split_timecourse_heatmaps <- function(endpoint_summary,
       include_trigger = include_trigger,
       show_treatment_lines = show_treatment_lines,
       fill_kind = "burden",
-      y_axis_label = "p_wgd relative to fitted (actual p_wgd)"
+      y_axis_label = "WGD baseline relative to fit (actual p_wgd_base)"
     )
     plot_one_split_timecourse(
       ploidy_plot, endpoint_plot,
@@ -309,14 +309,14 @@ plot_split_timecourse_heatmaps <- function(endpoint_summary,
       include_trigger = include_trigger,
       show_treatment_lines = show_treatment_lines,
       fill_kind = "ploidy",
-      y_axis_label = "p_wgd relative to fitted (actual p_wgd)"
+      y_axis_label = "WGD baseline relative to fit (actual p_wgd_base)"
     )
   }
 
   for (pwgd in levels(burden_plot$pwgd_label)) {
     sub_dir <- file.path(split_root, "fixed_p_wgd", safe_id("p_wgd", pwgd))
     dir.create(sub_dir, recursive = TRUE, showWarnings = FALSE)
-    write_tsv(data.frame(fixed_parameter = "p_wgd", fixed_value = pwgd), file.path(sub_dir, "fixed_value.tsv"))
+    write_tsv(data.frame(fixed_parameter = "p_wgd_base", fixed_value = pwgd), file.path(sub_dir, "fixed_value.tsv"))
     plot_one_split_timecourse(
       burden_plot, endpoint_plot,
       fixed_col = "pwgd_label", fixed_value = pwgd,
@@ -405,7 +405,7 @@ plot_split_endpoint_heatmaps <- function(endpoint_summary,
       out_pdf = file.path(sub_dir, "endpoint_log10_burden_by_o2.pdf"),
       include_trigger = include_trigger,
       fill_kind = "burden",
-      y_axis_label = "p_wgd relative to fitted (actual p_wgd)"
+      y_axis_label = "WGD baseline relative to fit (actual p_wgd_base)"
     )
     plot_one_split_endpoint(
       endpoint_plot,
@@ -414,14 +414,14 @@ plot_split_endpoint_heatmaps <- function(endpoint_summary,
       out_pdf = file.path(sub_dir, "endpoint_mean_ploidy_by_o2.pdf"),
       include_trigger = include_trigger,
       fill_kind = "ploidy",
-      y_axis_label = "p_wgd relative to fitted (actual p_wgd)"
+      y_axis_label = "WGD baseline relative to fit (actual p_wgd_base)"
     )
   }
 
   for (pwgd in levels(endpoint_plot$pwgd_label)) {
     sub_dir <- file.path(split_root, "fixed_p_wgd", safe_id("p_wgd", pwgd))
     dir.create(sub_dir, recursive = TRUE, showWarnings = FALSE)
-    write_tsv(data.frame(fixed_parameter = "p_wgd", fixed_value = pwgd), file.path(sub_dir, "fixed_value.tsv"))
+    write_tsv(data.frame(fixed_parameter = "p_wgd_base", fixed_value = pwgd), file.path(sub_dir, "fixed_value.tsv"))
     plot_one_split_endpoint(
       endpoint_plot,
       fixed_col = "pwgd_label", fixed_value = pwgd,
@@ -1408,7 +1408,7 @@ plot_timecourse_unit_grid_heatmaps <- function(endpoint_summary,
     fixed_col = "pmiss_label",
     vary_col = "pwgd_label",
     fixed_axis_label = "p_mis_base",
-    vary_axis_label = "p_wgd relative to fitted (actual p_wgd)",
+    vary_axis_label = "WGD baseline relative to fit (actual p_wgd_base)",
     fixed_levels = levels(endpoint_plot$pmiss_label),
     out_pdf = file.path(fixed_pmiss_dir, "timecourse_burden_ploidy_by_o2_grid.pdf"),
     max_day = max_day,
@@ -1422,7 +1422,7 @@ plot_timecourse_unit_grid_heatmaps <- function(endpoint_summary,
     fixed_col = "pmiss_label",
     vary_col = "pwgd_label",
     fixed_axis_label = "p_mis_base",
-    vary_axis_label = "p_wgd relative to fitted (actual p_wgd)",
+    vary_axis_label = "WGD baseline relative to fit (actual p_wgd_base)",
     fixed_levels = levels(endpoint_plot$pmiss_label),
     out_dir = file.path(fixed_pmiss_dir, "units"),
     max_day = max_day,
@@ -1433,7 +1433,7 @@ plot_timecourse_unit_grid_heatmaps <- function(endpoint_summary,
   fixed_pwgd_dir <- file.path(unit_root, "fixed_p_wgd")
   dir.create(fixed_pwgd_dir, recursive = TRUE, showWarnings = FALSE)
   write_tsv(
-    data.frame(fixed_parameter = "p_wgd", fixed_value = levels(endpoint_plot$pwgd_label)),
+    data.frame(fixed_parameter = "p_wgd_base", fixed_value = levels(endpoint_plot$pwgd_label)),
     file.path(fixed_pwgd_dir, "fixed_values.tsv")
   )
   save_timecourse_unit_grid_pages(
@@ -1442,7 +1442,7 @@ plot_timecourse_unit_grid_heatmaps <- function(endpoint_summary,
     endpoint_plot = endpoint_plot,
     fixed_col = "pwgd_label",
     vary_col = "pmiss_label",
-    fixed_axis_label = "p_wgd",
+    fixed_axis_label = "p_wgd_base",
     vary_axis_label = "p_mis_base",
     fixed_levels = levels(endpoint_plot$pwgd_label),
     out_pdf = file.path(fixed_pwgd_dir, "timecourse_burden_ploidy_by_o2_grid.pdf"),
@@ -1456,7 +1456,7 @@ plot_timecourse_unit_grid_heatmaps <- function(endpoint_summary,
     endpoint_plot = endpoint_plot,
     fixed_col = "pwgd_label",
     vary_col = "pmiss_label",
-    fixed_axis_label = "p_wgd",
+    fixed_axis_label = "p_wgd_base",
     vary_axis_label = "p_mis_base",
     fixed_levels = levels(endpoint_plot$pwgd_label),
     out_dir = file.path(fixed_pwgd_dir, "units"),
@@ -1487,7 +1487,7 @@ plot_endpoint_unit_grid_heatmaps <- function(endpoint_summary,
     fixed_col = "pmiss_label",
     vary_col = "pwgd_label",
     fixed_axis_label = "p_mis_base",
-    vary_axis_label = "p_wgd relative to fitted (actual p_wgd)",
+    vary_axis_label = "WGD baseline relative to fit (actual p_wgd_base)",
     fixed_levels = levels(endpoint_plot$pmiss_label),
     out_pdf = file.path(fixed_pmiss_dir, "endpoint_burden_ploidy_by_o2_grid.pdf"),
     include_trigger = include_trigger
@@ -1497,7 +1497,7 @@ plot_endpoint_unit_grid_heatmaps <- function(endpoint_summary,
     fixed_col = "pmiss_label",
     vary_col = "pwgd_label",
     fixed_axis_label = "p_mis_base",
-    vary_axis_label = "p_wgd relative to fitted (actual p_wgd)",
+    vary_axis_label = "WGD baseline relative to fit (actual p_wgd_base)",
     fixed_levels = levels(endpoint_plot$pmiss_label),
     out_pdf = file.path(fixed_pmiss_dir, "endpoint_burden_ploidy_triangle_by_o2_grid.pdf"),
     include_trigger = include_trigger
@@ -1507,7 +1507,7 @@ plot_endpoint_unit_grid_heatmaps <- function(endpoint_summary,
     fixed_col = "pmiss_label",
     vary_col = "pwgd_label",
     fixed_axis_label = "p_mis_base",
-    vary_axis_label = "p_wgd relative to fitted (actual p_wgd)",
+    vary_axis_label = "WGD baseline relative to fit (actual p_wgd_base)",
     fixed_levels = levels(endpoint_plot$pmiss_label),
     out_dir = file.path(fixed_pmiss_dir, "units"),
     include_trigger = include_trigger
@@ -1517,7 +1517,7 @@ plot_endpoint_unit_grid_heatmaps <- function(endpoint_summary,
     fixed_col = "pmiss_label",
     vary_col = "pwgd_label",
     fixed_axis_label = "p_mis_base",
-    vary_axis_label = "p_wgd relative to fitted (actual p_wgd)",
+    vary_axis_label = "WGD baseline relative to fit (actual p_wgd_base)",
     fixed_levels = levels(endpoint_plot$pmiss_label),
     out_dir = file.path(fixed_pmiss_dir, "triangle_units"),
     include_trigger = include_trigger
@@ -1526,14 +1526,14 @@ plot_endpoint_unit_grid_heatmaps <- function(endpoint_summary,
   fixed_pwgd_dir <- file.path(unit_root, "fixed_p_wgd")
   dir.create(fixed_pwgd_dir, recursive = TRUE, showWarnings = FALSE)
   write_tsv(
-    data.frame(fixed_parameter = "p_wgd", fixed_value = levels(endpoint_plot$pwgd_label)),
+    data.frame(fixed_parameter = "p_wgd_base", fixed_value = levels(endpoint_plot$pwgd_label)),
     file.path(fixed_pwgd_dir, "fixed_values.tsv")
   )
   save_endpoint_unit_grid_pages(
     endpoint_plot = endpoint_plot,
     fixed_col = "pwgd_label",
     vary_col = "pmiss_label",
-    fixed_axis_label = "p_wgd",
+    fixed_axis_label = "p_wgd_base",
     vary_axis_label = "p_mis_base",
     fixed_levels = levels(endpoint_plot$pwgd_label),
     out_pdf = file.path(fixed_pwgd_dir, "endpoint_burden_ploidy_by_o2_grid.pdf"),
@@ -1543,7 +1543,7 @@ plot_endpoint_unit_grid_heatmaps <- function(endpoint_summary,
     endpoint_plot = endpoint_plot,
     fixed_col = "pwgd_label",
     vary_col = "pmiss_label",
-    fixed_axis_label = "p_wgd",
+    fixed_axis_label = "p_wgd_base",
     vary_axis_label = "p_mis_base",
     fixed_levels = levels(endpoint_plot$pwgd_label),
     out_pdf = file.path(fixed_pwgd_dir, "endpoint_burden_ploidy_triangle_by_o2_grid.pdf"),
@@ -1553,7 +1553,7 @@ plot_endpoint_unit_grid_heatmaps <- function(endpoint_summary,
     endpoint_plot = endpoint_plot,
     fixed_col = "pwgd_label",
     vary_col = "pmiss_label",
-    fixed_axis_label = "p_wgd",
+    fixed_axis_label = "p_wgd_base",
     vary_axis_label = "p_mis_base",
     fixed_levels = levels(endpoint_plot$pwgd_label),
     out_dir = file.path(fixed_pwgd_dir, "units"),
@@ -1563,7 +1563,7 @@ plot_endpoint_unit_grid_heatmaps <- function(endpoint_summary,
     endpoint_plot = endpoint_plot,
     fixed_col = "pwgd_label",
     vary_col = "pmiss_label",
-    fixed_axis_label = "p_wgd",
+    fixed_axis_label = "p_wgd_base",
     vary_axis_label = "p_mis_base",
     fixed_levels = levels(endpoint_plot$pwgd_label),
     out_dir = file.path(fixed_pwgd_dir, "triangle_units"),
@@ -1587,7 +1587,7 @@ plot_interaction_heatmaps <- function(endpoint_summary,
     group_by(across(all_of(ref_group_cols))) %>%
     filter(
       .plot_p_mis_base == min(.plot_p_mis_base, na.rm = TRUE),
-      abs(.plot_p_wgd - as.numeric(run_params$p_wgd)) == min(abs(.plot_p_wgd - as.numeric(run_params$p_wgd)), na.rm = TRUE)
+      abs(.plot_p_wgd - as.numeric(run_params$p_wgd_base)) == min(abs(.plot_p_wgd - as.numeric(run_params$p_wgd_base)), na.rm = TRUE)
     ) %>%
     slice(1) %>%
     ungroup() %>%
@@ -1617,7 +1617,7 @@ plot_interaction_heatmaps <- function(endpoint_summary,
     geom_tile(color = "white", linewidth = 0.15) +
     facet_layer +
     scale_fill_log10_burden("Endpoint\nlog10 burden") +
-    labs(x = pmiss_axis_label, y = "p_wgd relative to fitted (actual p_wgd)") +
+    labs(x = pmiss_axis_label, y = "WGD baseline relative to fit (actual p_wgd_base)") +
     heat_theme
   ggsave(file.path(out_dir, "endpoint_log10_burden_heatmap.pdf"), p, width = 18, height = endpoint_height)
 
@@ -1625,7 +1625,7 @@ plot_interaction_heatmaps <- function(endpoint_summary,
     geom_tile(color = "white", linewidth = 0.15) +
     facet_layer +
     scale_fill_mean_ploidy("Endpoint\nmean ploidy") +
-    labs(x = pmiss_axis_label, y = "p_wgd relative to fitted (actual p_wgd)", fill = "Endpoint\nmean ploidy") +
+    labs(x = pmiss_axis_label, y = "WGD baseline relative to fit (actual p_wgd_base)", fill = "Endpoint\nmean ploidy") +
     heat_theme
   ggsave(file.path(out_dir, "endpoint_mean_ploidy_heatmap.pdf"), p, width = 18, height = endpoint_height)
 
@@ -1633,7 +1633,7 @@ plot_interaction_heatmaps <- function(endpoint_summary,
     geom_tile(color = "white", linewidth = 0.15) +
     facet_layer +
     scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0, na.value = "grey85") +
-    labs(x = pmiss_axis_label, y = "p_wgd relative to fitted (actual p_wgd)", fill = "Delta log10\nburden") +
+    labs(x = pmiss_axis_label, y = "WGD baseline relative to fit (actual p_wgd_base)", fill = "Delta log10\nburden") +
     heat_theme
   ggsave(file.path(out_dir, "endpoint_delta_log10_burden_heatmap.pdf"), p, width = 18, height = endpoint_height)
 
@@ -1641,7 +1641,7 @@ plot_interaction_heatmaps <- function(endpoint_summary,
     geom_tile(color = "white", linewidth = 0.15) +
     facet_layer +
     scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0, na.value = "grey85") +
-    labs(x = pmiss_axis_label, y = "p_wgd relative to fitted (actual p_wgd)", fill = "Delta\nmean ploidy") +
+    labs(x = pmiss_axis_label, y = "WGD baseline relative to fit (actual p_wgd_base)", fill = "Delta\nmean ploidy") +
     heat_theme
   ggsave(file.path(out_dir, "endpoint_delta_mean_ploidy_heatmap.pdf"), p, width = 18, height = endpoint_height)
 
@@ -1659,7 +1659,7 @@ plot_interaction_heatmaps <- function(endpoint_summary,
     facet_layer +
     scale_fill_log10_burden("log10 burden") +
     scale_y_continuous(breaks = condition_breaks, labels = condition_labels, expand = c(0, 0)) +
-    labs(x = "Day", y = "p_wgd relative to fitted (actual p_wgd)") +
+    labs(x = "Day", y = "WGD baseline relative to fit (actual p_wgd_base)") +
     theme_bw(base_size = 9) +
     theme(
       panel.grid = element_blank(),
@@ -1693,7 +1693,7 @@ plot_interaction_heatmaps <- function(endpoint_summary,
     facet_layer +
     scale_fill_mean_ploidy("mean ploidy") +
     scale_y_continuous(breaks = condition_breaks, labels = condition_labels, expand = c(0, 0)) +
-    labs(x = "Day", y = "p_wgd relative to fitted (actual p_wgd)", fill = "mean ploidy") +
+    labs(x = "Day", y = "WGD baseline relative to fit (actual p_wgd_base)", fill = "mean ploidy") +
     theme_bw(base_size = 9) +
     theme(
       panel.grid = element_blank(),
@@ -1799,7 +1799,7 @@ run_factorial_interaction_visualization <- function(argv = parse_args(commandArg
   endpoint_summary <- read_required_tsv(file.path(analysis_dir, "endpoint_summary.tsv"))
   run_params <- list(
     p_mis_base = first_finite_value(design$p_mis_base_pre, "p_mis_base_pre"),
-    p_wgd = first_finite_value(design$p_wgd_pre, "p_wgd_pre")
+    p_wgd_base = first_finite_value(design$p_wgd_pre, "p_wgd_pre")
   )
 
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)

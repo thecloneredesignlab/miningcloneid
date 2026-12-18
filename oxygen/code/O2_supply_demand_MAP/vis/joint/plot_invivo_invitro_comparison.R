@@ -393,6 +393,14 @@ generate_invivo_invitro_comparison_figures <- function(invivo_dir,
     }
     generated <- c(
       generated,
+      if ("p_wgd_effective" %in% names(multi_curve_resource)) make_o2_plot(
+        "p_wgd_effective", "Whole-genome doubling across oxygen levels",
+        "Probability per division", "invivo_vs_invitro_oxygen_vs_wgd_probability"
+      ),
+      if ("wgd_flux" %in% names(multi_curve_resource)) make_o2_plot(
+        "wgd_flux", "WGD event rate across oxygen levels",
+        "Events per viable cell per day", "invivo_vs_invitro_oxygen_vs_wgd_flux"
+      ),
       make_o2_plot(
         "ms_rate",
         "Oxygen Level vs Missegregation Rate",

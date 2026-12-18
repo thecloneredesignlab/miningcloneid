@@ -189,7 +189,7 @@ o2ipa_target_params <- function() {
   c(
     "O2_crit", "alpha_o2", "gamma_growth", "mu_hp", "p_misseg", "k_o_mis",
     "buffer_smax", "buffer_beta", "buffer_n_exp", "n_O", "lam_max",
-    "p_mis_base", "p_wgd", "gamma_mu", "o2_S0", "kappa_O", "eta_o2", "rho_2N"
+    "p_mis_base", "p_wgd_base", "gamma_mu", "o2_S0", "kappa_O", "eta_o2", "rho_2N"
   )
 }
 
@@ -199,7 +199,7 @@ o2ipa_param_module <- function(parameter) {
     mu_hp = "death", p_misseg = "CIN_missegregation", k_o_mis = "CIN_missegregation",
     buffer_smax = "aneuploidy_buffering", buffer_beta = "aneuploidy_buffering",
     buffer_n_exp = "aneuploidy_buffering", n_O = "hypoxia_sensing", lam_max = "proliferation",
-    p_mis_base = "CIN_missegregation", p_wgd = "WGD", gamma_mu = "death",
+    p_mis_base = "CIN_missegregation", p_wgd_base = "WGD", gamma_mu = "death",
     o2_S0 = "O2_supply_demand", kappa_O = "O2_supply_demand",
     eta_o2 = "O2_supply_demand", rho_2N = "O2_supply_demand"
   )
@@ -220,7 +220,7 @@ o2ipa_param_aliases <- function() {
     n_O = c("n_O", "n_o", "nO"),
     lam_max = c("lam_max", "lambda_max"),
     p_mis_base = c("p_mis_base", "p_misseg_base"),
-    p_wgd = c("p_wgd", "wgd_prob"),
+    p_wgd_base = c("p_wgd_base", "p_wgd", "wgd_prob"),
     gamma_mu = c("gamma_mu"),
     o2_S0 = c("o2_S0", "O2_S0", "S0_o2"),
     kappa_O = c("kappa_O", "kappa_o"),
@@ -230,9 +230,10 @@ o2ipa_param_aliases <- function() {
 }
 
 o2ipa_optimizer_transform <- function(parameter) {
+  if (identical(parameter, "p_wgd")) parameter <- "p_wgd_base"  # Legacy in vivo key
   log10_params <- c(
     "O2_crit", "alpha_o2", "mu_hp", "p_misseg", "k_o_mis",
-    "buffer_beta", "buffer_n_exp", "lam_max", "p_mis_base", "p_wgd",
+    "buffer_beta", "buffer_n_exp", "lam_max", "p_mis_base", "p_wgd_base",
     "o2_S0", "kappa_O", "eta_o2", "rho_2N"
   )
   if (parameter %in% log10_params) "log10" else "identity"
@@ -258,9 +259,9 @@ o2ipa_transform_metadata <- function(parameter_tables = list()) {
   out <- data.frame(
     parameter = params,
     module = vapply(params, o2ipa_param_module, character(1)),
-    raw_scale = ifelse(params %in% c("p_misseg", "p_mis_base", "p_wgd", "buffer_smax"), "bounded_or_probability", "positive_or_identity"),
+    raw_scale = ifelse(params %in% c("p_misseg", "p_mis_base", "p_wgd_base", "buffer_smax"), "bounded_or_probability", "positive_or_identity"),
     transform = vapply(params, o2ipa_optimizer_transform, character(1)),
-    epsilon = ifelse(params %in% c("p_misseg", "p_mis_base", "p_wgd", "buffer_smax"), 1e-12, NA_real_),
+    epsilon = ifelse(params %in% c("p_misseg", "p_mis_base", "p_wgd_base", "buffer_smax"), 1e-12, NA_real_),
     optimizer_scale = vapply(params, o2ipa_optimizer_transform, character(1)),
     source_file = NA_character_,
     stringsAsFactors = FALSE

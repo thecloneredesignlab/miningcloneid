@@ -194,10 +194,14 @@ read_best_params <- function(fit_dir) {
     check.names = FALSE,
     colClasses = c("parameter" = "character", "value" = "character")
   )
-  annotate_parameter_table_for_report(
+  out <- annotate_parameter_table_for_report(
     filter_best_params_for_report(tab, read_fit_summary_map(fit_dir)),
     fit_dir = fit_dir
   )
+  if (all(c("p_wgd_base", "p_wgd") %in% out$parameter)) {
+    out$parameter_description[out$parameter == "p_wgd"] <- "Stress-induced WGD increment fixed at zero in vivo"
+  }
+  out
 }
 
 read_report_table_optional <- function(path) {
@@ -352,8 +356,8 @@ format_report_number <- function(x) {
   if (!any(finite)) return(out)
   num_finite <- num[finite]
   int_like <- abs(num_finite - round(num_finite)) < 1e-9
-  decimal_text <- formatC(num_finite, format = "f", digits = 3)
-  sci_nonzero <- !int_like & num_finite != 0 & grepl("\\.000$", decimal_text)
+  sci_nonzero <- num_finite != 0 & abs(num_finite) < 0.01
+  int_like <- int_like & !sci_nonzero
   decimal <- !int_like & !sci_nonzero
   out_finite <- character(length(num_finite))
   out_finite[int_like] <- format(round(num_finite[int_like]), scientific = FALSE, trim = TRUE, digits = 15)
@@ -643,7 +647,7 @@ is_joint_fit_dir_for_report <- function(fit_dir) {
 resolve_invivo_report_viz_dir <- function(fit_dir) {
   viz_root <- file.path(fit_dir, "viz")
   invivo_viz <- file.path(viz_root, "invivo")
-  if (is_joint_fit_dir_for_report(fit_dir) && dir.exists(invivo_viz)) {
+  if (dir.exists(invivo_viz) && length(list.files(invivo_viz, pattern = "[.]pdf$"))) {
     return(invivo_viz)
   }
   viz_root
@@ -793,6 +797,18 @@ build_invivo_section_specs <- function(fit_dir) {
     )
   ))
   oxygen_in_vivo_relationship_figs <- Filter(Negate(is.null), c(
+    optional_figure(
+      viz_dir,
+      "oxygen_vs_wgd_probability.pdf",
+      "In vivo whole-genome doubling",
+      "The fitted p_wgd_base is the probability per division at every oxygen level and chromosome count. The inducible increment is zero."
+    ),
+    optional_figure(
+      viz_dir,
+      "oxygen_vs_wgd_flux.pdf",
+      "In vivo WGD event rate",
+      "The WGD event rate equals the local proliferation rate multiplied by p_wgd_base."
+    ),
     optional_figure(
       viz_dir,
       "oxygen_vs_missegregation_rate_multi_ploidy.pdf",
@@ -966,6 +982,18 @@ build_invitro_report_section_specs_for_joint <- function(fit_dir) {
         ),
         optional_figure_with_layout(
           viz_dir,
+          "invitro_wgd_response.pdf",
+          "In vitro WGD response",
+          "The dashed baseline and stress-induced contribution determine the effective WGD probability. The event rate also accounts for proliferation."
+        ),
+        optional_figure_with_layout(
+          viz_dir,
+          "invitro_wgd_over_passage.pdf",
+          "Division-weighted WGD probability",
+          "Viable fractions and proliferation rates determine the fraction of divisions contributed by each chromosome count."
+        ),
+        optional_figure_with_layout(
+          viz_dir,
           "invitro_daily_counts.pdf",
           "Daily Viable-Cell Trajectories",
           "Predicted viable-cell trajectories split into 2N/control, 2N/deprived, 4N/control, and 4N/deprived panels, with each lineage passage shown as an inset subplot; selected propagation days are marked."
@@ -1124,6 +1152,18 @@ build_invivo_invitro_comparison_section <- function(fit_dir) {
       "invivo_vs_invitro_ploidy_vs_proliferation_rate_by_o2.pdf",
       "Ploidy vs Proliferation Rate by Oxygen Level",
       "Left panel uses the in vivo effective-oxygen resource-stress output; right panel uses the in vitro fixed-oxygen resource-stress output."
+    ),
+    optional_figure(
+      viz_dir,
+      "invivo_vs_invitro_oxygen_vs_wgd_probability.pdf",
+      "WGD probability per division",
+      "Joint fitting couples the two fitted baselines. The in vitro panel also includes a stress-induced contribution."
+    ),
+    optional_figure(
+      viz_dir,
+      "invivo_vs_invitro_oxygen_vs_wgd_flux.pdf",
+      "WGD event rate",
+      "Each curve shows the state-specific division rate times its effective WGD probability."
     ),
     optional_figure(
       viz_dir,
@@ -1930,8 +1970,12 @@ render_one_fit <- function(fit_dir, template_path, out_subdir = "report", report
   pdf_out <- NA_character_
   pdf_status <- "disabled"
   if (report_pandoc_available()) {
+    # Concurrent fits share one Rmd template. Keep intermediates local to this process and seed.
+    intermediates_dir <- file.path(tempdir(), paste0(".", report_basename, "_intermediates"))
+    dir.create(intermediates_dir, recursive = TRUE, showWarnings = FALSE)
     html_out <- render(
       input = template_path,
+      intermediates_dir = intermediates_dir,
       output_format = "html_document",
       output_file = paste0(report_basename, ".html"),
       output_dir = out_dir,
@@ -1943,6 +1987,7 @@ render_one_fit <- function(fit_dir, template_path, out_subdir = "report", report
       pdf_status <- "rendered"
       pdf_out <- render(
         input = template_path,
+        intermediates_dir = intermediates_dir,
         output_format = "pdf_document",
         output_file = paste0(report_basename, ".pdf"),
         output_dir = out_dir,

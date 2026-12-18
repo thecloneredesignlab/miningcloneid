@@ -434,7 +434,7 @@ shared_invitro_param_names <- function() {
   out <- c(
     growth_shared, "log10_p_misseg",
     "log10_p_mis_base", "log10_k_o_mis", loss_shared, "log10_alpha_o2", "gamma_growth",
-    "log10_mu_hp", "gamma_mu", "log10_O2_crit", "n_O", "log10_p_wgd"
+    "log10_mu_hp", "gamma_mu", "log10_O2_crit", "n_O", "log10_p_wgd_base"
   )
   out
 }
@@ -445,7 +445,7 @@ joint_shared_natural_param_names <- function() {
   out <- c(
     growth_shared, "p_mis_base", "p_misseg", "k_o_mis",
     loss_shared, "alpha_o2", "gamma_growth", "mu_hp", "gamma_mu",
-    "O2_crit", "n_O", "p_wgd"
+    "O2_crit", "n_O", "p_wgd_base"
   )
   out
 }
@@ -465,7 +465,7 @@ invitro_shared_param_name_for_natural <- function(symbol) {
     gamma_mu = "gamma_mu",
     O2_crit = "log10_O2_crit",
     n_O = "n_O",
-    p_wgd = "log10_p_wgd"
+    p_wgd_base = "log10_p_wgd_base"
   )
   unname(map[[as.character(symbol)]])
 }
@@ -505,6 +505,7 @@ joint_soft_split_natural_param_names <- function(cfg_raw) {
   }
   default_params <- joint_default_soft_coupling_params()
   params <- joint_parse_soft_param_list(cfg_raw$joint_soft_coupling_params, default = default_params)
+  params[params == "p_wgd"] <- "p_wgd_base"
   shared <- joint_shared_natural_param_names()
   bad <- setdiff(params, shared)
   if (length(bad) > 0L) {
@@ -529,11 +530,12 @@ joint_transformed_to_natural <- function(value, symbol) {
   if (symbol %in% c("buffer_smax", "gamma_growth", "gamma_mu", "n_O")) {
     return(value)
   }
+  if (symbol == "p_wgd") return(value / 1000)
   10^value
 }
 
 joint_soft_probability_parameter <- function(symbol) {
-  as.character(symbol) %in% c("p_mis_base", "p_misseg", "p_wgd")
+  as.character(symbol) %in% c("p_mis_base", "p_misseg", "p_wgd_base")
 }
 
 joint_soft_coupling_default_sigma <- function() {
@@ -715,6 +717,11 @@ joint_read_soft_coupling_start_table <- function(path, required = FALSE) {
     scale = tolower(trimws(as.character(tab[[scale_col[[1]]]]))),
     stringsAsFactors = FALSE
   )
+  # Historical joint centers and deltas describe the two constant baselines.
+  out$param_name <- sub("^(delta__)?log10_p_wgd$", "\\1log10_p_wgd_base", out$param_name)
+  if (!any(out$param_name %in% c("p_wgd_base", "log10_p_wgd_base", "ivt__per_thousand_p_wgd"))) {
+    out$param_name[out$param_name == "p_wgd"] <- "p_wgd_base"
+  }
   bad_name <- !nzchar(out$param_name)
   if (any(bad_name)) stop("Empty param_name in joint_soft_coupling_parameters_table.", call. = FALSE)
   bad_value <- !is.finite(out$value)
@@ -750,6 +757,9 @@ joint_read_soft_coupling_start_table <- function(path, required = FALSE) {
 joint_optimizer_param_metadata <- function(optimizer_name) {
   optimizer_name <- as.character(optimizer_name)
   base_name <- sub("^ivt__", "", optimizer_name)
+  if (base_name == "per_thousand_p_wgd") {
+    return(list(parameter = "p_wgd", transform = "per_thousand"))
+  }
   invivo_specs <- INVIVO_ENV$parameter_table_specs()
   spec_row <- invivo_specs[as.character(invivo_specs$param_name) == base_name, , drop = FALSE]
   if (nrow(spec_row) == 1L) {
@@ -1043,6 +1053,9 @@ joint_invitro_parameter_specs <- o2sd_invitro_parameter_transform_map
 
 joint_transform_natural_best_map <- function(natural_map, kind) {
   if (is.null(natural_map) || !length(natural_map)) return(numeric(0))
+  if (!"p_wgd_base" %in% names(natural_map)) {
+    names(natural_map)[names(natural_map) == "p_wgd"] <- "p_wgd_base"
+  }
   specs <- if (identical(kind, "invivo")) {
     INVIVO_ENV$parameter_table_specs()
   } else {
@@ -1092,6 +1105,7 @@ joint_read_best_seed_transformed_map <- function(seed_path, kind) {
     if (!is.null(transformed) && length(transformed) &&
         (!identical(basename(path), "best_params.tsv") ||
          any(grepl("^log10_|^ivt__|^delta__", names(transformed))))) {
+      names(transformed)[names(transformed) == "log10_p_wgd"] <- "log10_p_wgd_base"
       attr(transformed, "source_path") <- normalizePath(path, mustWork = FALSE)
       attr(transformed, "source_scale") <- "transformed"
       return(transformed)
@@ -1258,7 +1272,11 @@ joint_apply_warmup_initial_values <- function(init,
   for (ivt_name in as.character(ivt_extra_names)) {
     opt_name <- paste0("ivt__", ivt_name)
     val <- joint_named_num(invitro_map, ivt_name)
-    if (is.finite(val)) apply_value(opt_name, val, "invitro_best_seed", ivt_name)
+    if (is.finite(val)) {
+      apply_value(opt_name, val, "invitro_best_seed", ivt_name)
+    } else if (ivt_name %in% c("per_thousand_p_wgd", "log10_k_o_wgd")) {
+      apply_value(opt_name, init_out[[opt_name]], "invitro_table_default", ivt_name)
+    }
   }
 
   check <- joint_check_soft_reconstruction_feasibility(init_out, soft_meta)
@@ -1400,7 +1418,7 @@ split_joint_natural_parameter_tables <- function(invivo_param_df,
     shared_df <- shared_df[order(match(shared_df$parameter, shared_names), shared_df$parameter), , drop = FALSE]
     shared_df <- shared_df[, c("parameter", "shared_value", "in_vivo_value", "in_vitro_value", "value_difference"), drop = FALSE]
   }
-  invivo_only <- invivo_param_df[!(invivo_param_df$parameter %in% all_shared_names), , drop = FALSE]
+  invivo_only <- invivo_param_df[!(invivo_param_df$parameter %in% c(all_shared_names, "p_wgd", "k_o_wgd")), , drop = FALSE]
   invitro_only <- invitro_param_df[!(invitro_param_df$parameter %in% all_shared_names), , drop = FALSE]
   list(
     shared = shared_df,
@@ -1435,7 +1453,7 @@ build_invitro_transformed_from_joint <- function(invivo_run_params,
   set_if_present("buffer_smax", invivo_run_params$buffer_smax)
   set_if_present("log10_buffer_beta", safe_log10(invivo_run_params$buffer_beta))
   set_if_present("log10_buffer_n_exp", safe_log10(invivo_run_params$buffer_n_exp))
-  set_if_present("log10_p_wgd", safe_log10(invivo_run_params$p_wgd))
+  set_if_present("log10_p_wgd_base", safe_log10(invivo_run_params$p_wgd_base))
   set_if_present("log10_alpha_o2", safe_log10(invivo_run_params$alpha_o2))
   set_if_present("gamma_growth", invivo_run_params$gamma_growth)
   set_if_present("log10_mu_hp", safe_log10(invivo_run_params$mu_hp))
@@ -2911,6 +2929,10 @@ write_joint_outputs <- function(best_par_t, best_comp, ctx, out_dir, de_fit, loc
       )
     )
   }
+  summary_df <- rbind(summary_df, data.frame(
+    metric = c("wgd_model_version", "invitro_k_o_wgd_active"),
+    value = c("wgd_v2", as.character(best_comp$invitro_run_params$p_wgd > 0))
+  ))
   write.table(summary_df, file = file.path(out_dir, "fit_summary.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
 
   file.copy(ctx$invivo$cfg$parameter_table, file.path(out_dir, "parameter_table_input_invivo.csv"), overwrite = TRUE)
@@ -2959,6 +2981,7 @@ write_joint_outputs <- function(best_par_t, best_comp, ctx, out_dir, de_fit, loc
   )
   saveRDS(
     list(
+      wgd_model_version = "wgd_v2",
       ctx = list(
         invivo_cfg = INVIVO_ENV$sanitize_cfg_for_persistence(ctx$invivo$cfg),
         invitro_cfg = ctx$invitro$cfg,

@@ -107,7 +107,12 @@ o2pl_read_materialized_features <- function(root_dir, dataset, kind = c("fitted"
 }
 
 o2pl_transform_features <- function(df, dataset, parameters = o2pl_parameter_set(dataset)) {
+  if (!"p_wgd_base" %in% names(df)) names(df)[names(df) == "p_wgd"] <- "p_wgd_base"
   parameters <- intersect(parameters, names(df))
+  # The half-saturation constant is undefined for a zero inducible increment.
+  if ("p_wgd" %in% names(df) && any(df$p_wgd == 0, na.rm = TRUE)) {
+    parameters <- setdiff(parameters, "k_o_wgd")
+  }
   if (length(parameters) < 2L) stop("Fewer than two fitted parameter columns are available.", call. = FALSE)
   log_parameters <- o2pl_log10_parameter_set(dataset)
   out <- as.data.frame(lapply(parameters, function(parameter) {

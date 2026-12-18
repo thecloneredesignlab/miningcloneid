@@ -277,6 +277,20 @@ build_invitro_section_specs <- function(viz_dir) {
         ),
         optional_figure(
           viz_dir,
+          "invitro_wgd_response",
+          "Whole-genome doubling across oxygen levels and chromosome counts",
+          "The effective probability combines p_wgd_base with the stress-induced contribution. The latter reaches half the fitted increment p_wgd when the death rate equals k_o_wgd. With zero increment, k_o_wgd is inactive.",
+          display_index = "2.2b"
+        ),
+        optional_figure(
+          viz_dir,
+          "invitro_wgd_over_passage",
+          "WGD probability over passage",
+          "Each state contributes in proportion to its viable fraction times its proliferation rate. The average is undefined where there are no divisions.",
+          display_index = "2.2c"
+        ),
+        optional_figure(
+          viz_dir,
           "invitro_daily_counts",
           "Daily Viable-Cell Trajectories",
           "Predicted viable-cell trajectories split into 2N/control, 2N/deprived, 4N/control, and 4N/deprived panels, with each lineage passage shown as an inset subplot; selected propagation days are marked.",

@@ -63,7 +63,11 @@ ivt_plot_identifiability_diagnostics <- function(variance_df, loadings_df) {
   p_loadings
 }
 
-ivt_plot_missegregation_probability_timecourse <- function(timecourse_df) {
+ivt_plot_missegregation_probability_timecourse <- function(timecourse_df, wgd = FALSE) {
+  if (wgd) {
+    if (!"p_wgd_effective" %in% names(timecourse_df)) return(NULL)
+    timecourse_df$mean_p_misseg <- timecourse_df$p_wgd_effective
+  }
   required <- c(
     "cohort", "lineage_label", "lineage_passage_index", "oxygen_pct", "mean_p_misseg"
   )
@@ -92,9 +96,9 @@ ivt_plot_missegregation_probability_timecourse <- function(timecourse_df) {
     ggplot2::facet_grid(cohort ~ lineage_label, scales = "free_x") +
     ggplot2::scale_colour_viridis_c(option = "B", na.value = "grey50") +
     ggplot2::labs(
-      title = "Mean per-chromosome missegregation probability over passage",
+      title = if (wgd) "Division-weighted WGD probability over passage" else "Mean per-chromosome missegregation probability over passage",
       x = "Lineage passage index",
-      y = "Mean missegregation probability",
+      y = if (wgd) "WGD probability per division" else "Mean missegregation probability",
       colour = "Fixed oxygen (%)"
     ) +
     ggplot2::theme_minimal(base_size = 11)
@@ -166,4 +170,35 @@ ivt_plot_functional_response_diagnostics <- function(o2_curve_df, viability_df, 
     )
   }
   plots[[1L]]
+}
+
+ivt_plot_wgd_response <- function(oxygen, states) {
+  required <- c("p_wgd_base", "p_wgd_induced", "p_wgd_effective", "wgd_flux")
+  if (!all(required %in% names(oxygen)) || !all(required %in% names(states))) return(NULL)
+  oxygen$cohort <- factor(oxygen$cohort, levels = unique(oxygen$cohort))
+  base <- unique(oxygen$p_wgd_base)
+  curve <- function(key, title, units) {
+    ggplot2::ggplot(oxygen, ggplot2::aes(.data$oxygen_pct, .data[[key]], colour = .data$cohort)) +
+      ggplot2::geom_line(linewidth = 0.8) +
+      ggplot2::scale_colour_viridis_d(end = 0.85) +
+      ggplot2::labs(title = title, x = "Oxygen (%)", y = units, colour = "State") +
+      ggplot2::theme_minimal(base_size = 11)
+  }
+  total <- curve("p_wgd_effective", "Effective WGD probability", "Probability per division") +
+    ggplot2::geom_hline(yintercept = base, linetype = 2, colour = "#384657") +
+    ggplot2::labs(subtitle = sprintf("Dashed line shows the fitted baseline of %.4g", base[[1L]]))
+  if (!requireNamespace("patchwork", quietly = TRUE)) return(total)
+  by_state <- ggplot2::ggplot(states, ggplot2::aes(
+    .data$N, .data$p_wgd_effective, colour = .data$oxygen_pct, group = .data$oxygen_pct
+  )) +
+    ggplot2::geom_line(linewidth = 0.7) +
+    ggplot2::scale_colour_viridis_c(end = 0.9) +
+    ggplot2::labs(title = "WGD across chromosome counts", x = "Chromosome count",
+                  y = "Probability per division", colour = "Oxygen (%)") +
+    ggplot2::theme_minimal(base_size = 11)
+  patchwork::wrap_plots(
+    total, curve("p_wgd_induced", "Stress-induced contribution", "Increment per division"),
+    by_state, curve("wgd_flux", "WGD event rate", "Events per viable cell per day"),
+    ncol = 2, guides = "collect"
+  )
 }

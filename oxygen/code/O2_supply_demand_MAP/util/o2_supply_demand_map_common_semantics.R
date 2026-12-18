@@ -34,7 +34,7 @@ o2sd_joint_default_soft_coupling_params <- function() {
     "O2_crit", "mu_hp", "p_misseg", "k_o_mis",
     "buffer_smax", "buffer_beta", "buffer_n_exp", "n_O",
     "alpha_o2", "gamma_growth", "lam_max", "p_mis_base",
-    "p_wgd", "gamma_mu"
+    "p_wgd_base", "gamma_mu"
   )
 }
 
@@ -257,7 +257,7 @@ normalize_sim_cfg_common <- function(cfg, context = c("fit", "viz")) {
   cfg$o2_crit_init <- as.numeric(o2sd_first_non_null(cfg$o2_crit_init, 1.0))
   cfg$n_O_init <- as.numeric(o2sd_first_non_null(cfg$n_O_init, 1.0))
   cfg$k_clear_init <- as.numeric(o2sd_first_non_null(cfg$k_clear_init, 1e-3))
-  cfg$p_wgd_init <- as.numeric(o2sd_first_non_null(cfg$p_wgd_init, 1e-4))
+  cfg$p_wgd_base_init <- as.numeric(o2sd_first_non_null(cfg$p_wgd_base_init, cfg$p_wgd_init, 1e-4))
   cfg$harvest_init_multiplier <- o2sd_as_bool_scalar(
     o2sd_first_non_null(cfg$harvest_init_multiplier, FALSE),
     FALSE
@@ -297,7 +297,7 @@ normalize_sim_cfg_common <- function(cfg, context = c("fit", "viz")) {
   if (!is.finite(cfg$o2_crit_init) || cfg$o2_crit_init < 0) cfg$o2_crit_init <- 1.0
   if (!is.finite(cfg$n_O_init) || cfg$n_O_init < 0) cfg$n_O_init <- 1.0
   if (!is.finite(cfg$k_clear_init) || cfg$k_clear_init <= 0) cfg$k_clear_init <- 1e-3
-  if (!is.finite(cfg$p_wgd_init) || cfg$p_wgd_init <= 0) cfg$p_wgd_init <- 1e-4
+  if (!is.finite(cfg$p_wgd_base_init) || cfg$p_wgd_base_init <= 0) cfg$p_wgd_base_init <- 1e-4
   if (!is.finite(cfg$buffer_smax_init)) cfg$buffer_smax_init <- 0.8
   cfg$buffer_smax_init <- min(max(cfg$buffer_smax_init, 0), 1)
   if (!is.finite(cfg$buffer_beta_init) || cfg$buffer_beta_init < 0) cfg$buffer_beta_init <- 1.0
@@ -409,8 +409,23 @@ normalize_run_params_common <- function(run_params, cfg = NULL) {
   if (!is.finite(tau_use) || tau_use <= 0) tau_use <- 2.0
   run_params$tau_O2 <- tau_use
 
-  run_params$p_wgd <- as.numeric(o2sd_first_non_null(run_params$p_wgd, cfg$p_wgd_init, 1e-4))
-  if (!is.finite(run_params$p_wgd) || run_params$p_wgd < 0) run_params$p_wgd <- 0.0
+  o2sd_normalize_wgd(run_params, cfg$p_wgd_base_init)
+}
 
-  run_params
+# Before v2 the single p_wgd field was the entire per-division probability.
+# Exact indexing avoids R partially matching p_wgd to p_wgd_base.
+o2sd_normalize_wgd <- function(params, default_base = 0) {
+  if (is.null(params[["p_wgd_base"]])) {
+    params$p_wgd_base <- as.numeric(o2sd_first_non_null(params[["p_wgd"]], default_base, 0))
+    params$p_wgd <- 0
+  }
+  params$p_wgd <- as.numeric(o2sd_first_non_null(params[["p_wgd"]], 0))
+  if (any(!is.finite(c(params$p_wgd_base, params$p_wgd))) ||
+      any(c(params$p_wgd_base, params$p_wgd) < 0 | c(params$p_wgd_base, params$p_wgd) > 1)) {
+    stop("Invalid WGD baseline or increment.")
+  }
+  if (params$p_wgd > 0 && !(length(params$k_o_wgd) == 1L && is.finite(params$k_o_wgd) && params$k_o_wgd > 0)) {
+    stop("Positive p_wgd requires a positive k_o_wgd.")
+  }
+  params
 }

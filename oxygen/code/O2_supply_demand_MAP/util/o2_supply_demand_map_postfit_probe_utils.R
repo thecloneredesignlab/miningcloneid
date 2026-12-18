@@ -32,8 +32,9 @@ o2pr_build_G <- function(model_env, cfg, run_params, O2) {
     tri <- fn(O2 = as.numeric(O2), O2_crit = as.numeric(run_params$O2_crit %||% cfg$o2_crit_init %||% 1), N0min = as.integer(cfg$N_MIN %||%
         22L), N0max = as.integer(cfg$N_MAX %||% 154L), N1min = as.integer(cfg$N_MIN %||% 22L), N1max = as.integer(cfg$N_MAX %||%
         154L), lam_max = as.numeric(run_params$lam_max), p_mis_base = as.numeric(run_params$p_mis_base %||% cfg$p_mis_base %||%
-        1e-05), p_misseg = as.numeric(run_params$p_misseg %||% 0), k_o_mis = as.numeric(run_params$k_o_mis %||% 50), p_wgd = as.numeric(run_params$p_wgd %||%
-        0), boundary = as.character(run_params$boundary %||% "drop"), eps_tail = 1e-08, buffer_smax = as.numeric(run_params$buffer_smax %||%
+        1e-05), p_misseg = as.numeric(run_params$p_misseg %||% 0), k_o_mis = as.numeric(run_params$k_o_mis %||% 50), p_wgd_base = as.numeric(run_params$p_wgd_base %||% run_params[["p_wgd"]] %||% 0),
+        p_wgd = as.numeric(if (is.null(run_params$p_wgd_base)) 0 else run_params[["p_wgd"]] %||% 0),
+        k_o_wgd = as.numeric(run_params$k_o_wgd %||% 0), boundary = as.character(run_params$boundary %||% "drop"), eps_tail = 1e-08, buffer_smax = as.numeric(run_params$buffer_smax %||%
         1), buffer_beta = as.numeric(run_params$buffer_beta %||% 0), buffer_n_exp = as.numeric(run_params$buffer_n_exp %||%
         1), N_unit = as.integer(cfg$N_UNIT %||% 22L), beta_size = 0, O2_growth = isTRUE(run_params$O2_growth %||% cfg$O2_growth %||%
         TRUE), alpha_o2 = as.numeric(run_params$alpha_o2 %||% 0), gamma_growth = as.numeric(run_params$gamma_growth %||%

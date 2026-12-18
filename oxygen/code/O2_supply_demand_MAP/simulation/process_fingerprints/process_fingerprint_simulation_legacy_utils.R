@@ -304,7 +304,7 @@ o2ipa_build_static_one <- function(seed_id, run_params, model_env, scope = "full
     }
   }
 
-  pw <- as.numeric(rp$p_wgd)
+  pw <- as.numeric(rp$p_wgd_base %||% rp[["p_wgd"]])
   add("WGD", "p_wgd_per_division", pw, "probability")
   add("WGD", "expected_WGD_events_per_100_divisions", 100 * pw, "positive")
   add("WGD", "probability_at_least_one_WGD_in_100_divisions", 1 - (1 - min(max(pw, 0), 1))^100, "probability")
@@ -381,7 +381,7 @@ o2ipa_make_mock_run <- function(run_dir, n_seed = 5L) {
   base <- c(
     O2_crit = 0.2, alpha_o2 = 1.2, gamma_growth = 3, mu_hp = 0.05, p_misseg = 0.1,
     k_o_mis = 0.003, buffer_smax = 0.9, buffer_beta = 0.2, buffer_n_exp = 4,
-    n_O = 1.5, lam_max = 0.22, p_mis_base = 1e-4, p_wgd = 1e-4, gamma_mu = 2.5,
+    n_O = 1.5, lam_max = 0.22, p_mis_base = 1e-4, p_wgd_base = 1e-4, p_wgd = 0, gamma_mu = 2.5,
     o2_S0 = 3.5, kappa_O = 0.8, eta_o2 = 1.1, rho_2N = 1e5
   )
   set.seed(123)

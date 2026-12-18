@@ -118,13 +118,13 @@ param_specs <- data.frame(
     "O2_crit", "alpha_o2", "gamma_growth", "mu_hp",
     "p_misseg", "k_o_mis", "buffer_smax", "buffer_beta",
     "buffer_n_exp", "n_O", "lam_max", "p_mis_base",
-    "p_wgd", "gamma_mu"
+    "p_wgd_base", "gamma_mu"
   ),
   param_name = c(
     "log10_O2_crit", "log10_alpha_o2", "gamma_growth", "log10_mu_hp",
     "log10_p_misseg", "log10_k_o_mis", "buffer_smax", "log10_buffer_beta",
     "log10_buffer_n_exp", "n_O", "log10_lam_max", "log10_p_mis_base",
-    "log10_p_wgd", "gamma_mu"
+    "log10_p_wgd_base", "gamma_mu"
   ),
   scale = c(
     "log10", "log10", "identity", "log10",
@@ -139,7 +139,7 @@ default_delta_params <- c(
   "O2_crit", "mu_hp", "p_misseg", "k_o_mis",
   "buffer_smax", "buffer_beta", "buffer_n_exp", "n_O",
   "alpha_o2", "gamma_growth", "lam_max", "p_mis_base",
-  "p_wgd", "gamma_mu"
+  "p_wgd_base", "gamma_mu"
 )
 
 usage <- function(default_out) {
@@ -174,6 +174,7 @@ read_best_params <- function(seed_dir, label) {
   }
   out <- values
   names(out) <- trimws(as.character(tab$parameter))
+  if (!"p_wgd_base" %in% names(out)) names(out)[names(out) == "p_wgd"] <- "p_wgd_base"
   out[nzchar(names(out))]
 }
 
@@ -248,6 +249,13 @@ build_rows <- function(invivo_params,
     rows[[length(rows) + 1L]] <- row_df(param_name, center, scale)
     if (parameter %in% delta_params) {
       rows[[length(rows) + 1L]] <- row_df(paste0("delta__", param_name), delta, scale)
+    }
+  }
+  if ("p_wgd" %in% names(invitro_params)) {
+    rows[[length(rows) + 1L]] <- row_df("ivt__per_thousand_p_wgd", invitro_params[["p_wgd"]], "natural")
+    if (invitro_params[["p_wgd"]] > 0) {
+      k <- require_param(invitro_params, "k_o_wgd", "in vitro")
+      rows[[length(rows) + 1L]] <- row_df("ivt__log10_k_o_wgd", k, "natural")
     }
   }
   do.call(rbind, rows)

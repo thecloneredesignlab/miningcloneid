@@ -304,7 +304,7 @@ get_param_names <- function(fit_treatment = TRUE,
     "log10_buffer_beta",
     "log10_buffer_n_exp"
   )
-  nm <- c(nm, "log10_p_wgd")
+  nm <- c(nm, "log10_p_wgd_base")
   nm <- c(
     nm,
     "log10_o2_S0",
@@ -528,6 +528,9 @@ map_scenarios_parallel <- function(scenarios, n_cores = 1L, label = "predict", f
 #   Object used by downstream model fitting/simulation steps.
 # -----------------------------------------------------------------------------
 decode_params <- function(par_transformed, fit_treatment = TRUE, fit_tau_O2 = FALSE, cfg = NULL) {
+  if (!"log10_p_wgd_base" %in% names(par_transformed) && "log10_p_wgd" %in% names(par_transformed)) {
+    names(par_transformed)[names(par_transformed) == "log10_p_wgd"] <- "log10_p_wgd_base"
+  }
   harvest_settings <- resolve_harvest_init_settings_local(cfg = cfg)
   names(par_transformed) <- get_param_names(
     fit_treatment = fit_treatment,
@@ -583,12 +586,12 @@ decode_params <- function(par_transformed, fit_treatment = TRUE, fit_tau_O2 = FA
     1.0
   ))
   if (!is.finite(buffer_n_exp_use) || buffer_n_exp_use < 0) buffer_n_exp_use <- 1.0
-  p_wgd_use <- as.numeric(.first_non_null_local(
-    if ("log10_p_wgd" %in% names(par_transformed)) 10^par_transformed["log10_p_wgd"] else NULL,
-    if (!is.null(cfg)) cfg$p_wgd_init else NULL,
+  p_wgd_base_use <- as.numeric(.first_non_null_local(
+    if ("log10_p_wgd_base" %in% names(par_transformed)) 10^par_transformed["log10_p_wgd_base"] else NULL,
+    if (!is.null(cfg)) cfg$p_wgd_base_init else NULL,
     1e-4
   ))
-  if (!is.finite(p_wgd_use) || p_wgd_use < 0) p_wgd_use <- 0.0
+  if (!is.finite(p_wgd_base_use) || p_wgd_base_use < 0) p_wgd_base_use <- 0.0
   out <- list(
     lam_max = lam_max,
     o2_min = as.numeric(.first_non_null_local(
@@ -604,7 +607,8 @@ decode_params <- function(par_transformed, fit_treatment = TRUE, fit_tau_O2 = FA
     buffer_smax = buffer_smax_use,
     buffer_beta = buffer_beta_use,
     buffer_n_exp = buffer_n_exp_use,
-    p_wgd = p_wgd_use,
+    p_wgd_base = p_wgd_base_use,
+    p_wgd = 0,
     o2_S0 = 10^par_transformed["log10_o2_S0"],
     kappa_O = 10^par_transformed["log10_kappa_O"],
     eta_o2 = 10^par_transformed["log10_eta_o2"],
@@ -705,9 +709,9 @@ encode_params <- function(run_params, fit_treatment = TRUE, fit_tau_O2 = FALSE, 
   if (!is.finite(buffer_n_exp_v) || buffer_n_exp_v <= 0) {
     stop("Warm-start parameter must be > 0: buffer_n_exp")
   }
-  p_wgd_v <- need_pos(
-    getv(c("p_wgd"), default = as.numeric(.first_non_null_local(if (!is.null(cfg)) cfg$p_wgd_init else NULL, 1e-4))),
-    "p_wgd"
+  p_wgd_base_v <- need_pos(
+    getv(c("p_wgd_base", "p_wgd"), default = as.numeric(.first_non_null_local(if (!is.null(cfg)) cfg$p_wgd_base_init else NULL, 1e-4))),
+    "p_wgd_base"
   )
   o2_s0_upper_v <- as.numeric(.first_non_null_local(
     if (!is.null(cfg)) cfg$o2_S0_upper_bound else NULL,
@@ -778,7 +782,7 @@ encode_params <- function(run_params, fit_treatment = TRUE, fit_tau_O2 = FALSE, 
     log10_buffer_beta = log10(buffer_beta_v),
     log10_buffer_n_exp = log10(buffer_n_exp_v)
   )
-  out <- c(out, log10_p_wgd = log10(p_wgd_v))
+  out <- c(out, log10_p_wgd_base = log10(p_wgd_base_v))
   out <- c(
     out,
     log10_o2_S0 = log10(o2_init_v),
@@ -837,6 +841,7 @@ read_init_params_t <- function(init_path, bounds, cfg) {
   if (all(c("transformed_parameter", "transformed_value") %in% names(tab))) {
     param_names <- trimws(as.character(tab$transformed_parameter))
     param_names[is.na(param_names)] <- ""
+    param_names[param_names == "log10_p_wgd"] <- "log10_p_wgd_base"
     vals <- setNames(as.numeric(tab$transformed_value), param_names)
     vals <- vals[nzchar(names(vals))]
     current_names <- unique(c(
@@ -871,8 +876,8 @@ read_init_params_t <- function(init_path, bounds, cfg) {
       vals[["log10_p_mis_base"]] <- log10(as.numeric(.first_non_null_local(cfg$p_mis_base, cfg$p_mis_base_init, 1e-5)))
       missing_names <- setdiff(full_names, names(vals))
     }
-    if ("log10_p_wgd" %in% missing_names) {
-      vals[["log10_p_wgd"]] <- log10(as.numeric(.first_non_null_local(cfg$p_wgd_init, 1e-4)))
+    if ("log10_p_wgd_base" %in% missing_names) {
+      vals[["log10_p_wgd_base"]] <- log10(as.numeric(.first_non_null_local(cfg$p_wgd_base_init, 1e-4)))
       missing_names <- setdiff(full_names, names(vals))
     }
     if ("log10_p_misseg" %in% missing_names) {
@@ -1120,7 +1125,7 @@ make_bounds <- function(fit_treatment = TRUE,
     buffer_smax = 0.0,
     log10_buffer_beta = log10(1e-2),
     log10_buffer_n_exp = log10(1e-1),
-    log10_p_wgd = log10(1e-8),
+    log10_p_wgd_base = log10(1e-5),
     log10_o2_S0 = log10(o2_S0_min),
     log10_kappa_O = log10(kappa_O_min),
     log10_eta_o2 = log10(eta_o2_min),
@@ -1142,7 +1147,7 @@ make_bounds <- function(fit_treatment = TRUE,
     buffer_smax = 1.0,
     log10_buffer_beta = log10(10.0),
     log10_buffer_n_exp = log10(10.0),
-    log10_p_wgd = log10(1e-1),
+    log10_p_wgd_base = log10(1e-3),
     log10_o2_S0 = log10(o2_S0_max),
     log10_kappa_O = log10(kappa_O_max),
     log10_eta_o2 = log10(eta_o2_max),
@@ -1199,7 +1204,7 @@ parameter_table_specs <- function() {
       "buffer_smax",
       "buffer_beta",
       "buffer_n_exp",
-      "p_wgd",
+      "p_wgd_base",
       "o2_S0",
       "kappa_O",
       "eta_o2",
@@ -1224,7 +1229,7 @@ parameter_table_specs <- function() {
       "buffer_smax",
       "log10_buffer_beta",
       "log10_buffer_n_exp",
-      "log10_p_wgd",
+      "log10_p_wgd_base",
       "log10_o2_S0",
       "log10_kappa_O",
       "log10_eta_o2",
@@ -1323,6 +1328,9 @@ read_parameter_table_natural <- function(path) {
     stop("Duplicate param_symbol in parameter table: ", paste(dup, collapse = ", "))
   }
 
+  if (!"p_wgd_base" %in% tab$param_symbol) {
+    tab$param_symbol[tab$param_symbol == "p_wgd"] <- "p_wgd_base"
+  }
   req_symbols <- unique(parameter_table_specs()$param_symbol)
   missing_symbols <- setdiff(req_symbols, tab$param_symbol)
   if (length(missing_symbols) > 0L) {
@@ -1357,12 +1365,12 @@ read_parameter_table_natural <- function(path) {
 
   positive_required <- c(
     "lam_max", "p_mis_base", "p_misseg", "k_o_mis",
-    "buffer_beta", "buffer_n_exp", "p_wgd", "o2_S0", "kappa_O", "eta_o2", "rho_2N", "alpha_o2",
+    "buffer_beta", "buffer_n_exp", "p_wgd_base", "o2_S0", "kappa_O", "eta_o2", "rho_2N", "alpha_o2",
     "gamma_growth", "mu_hp", "gamma_mu", "tau_O2", "k_clear", "sigma_burden",
     "alpha", "gamma"
   )
   nonnegative_allowed <- c("O2_crit", "n_O")
-  unit_interval_required <- c("p_misseg", "p_wgd")
+  unit_interval_required <- c("p_misseg", "p_wgd_base")
   unit_interval_closed <- c("buffer_smax")
 
   pos_bad <- tab$param_symbol %in% positive_required &
@@ -1413,6 +1421,7 @@ transform_param_slot <- function(value, transform, param_symbol, slot_label) {
   if (!is.finite(value)) {
     stop("Non-finite ", slot_label, " for parameter ", param_symbol)
   }
+  if (identical(transform, "per_thousand")) return(1000 * value)
   if (identical(transform, "identity")) {
     return(as.numeric(value))
   }
@@ -1567,9 +1576,10 @@ sync_cfg_from_natural_parameter_table <- function(cfg, natural_tab) {
   cfg$buffer_n_exp_init <- slot_val("buffer_n_exp", "init")
   cfg$buffer_n_exp_min <- slot_val("buffer_n_exp", "lower")
   cfg$buffer_n_exp_max <- slot_val("buffer_n_exp", "upper")
-  cfg$p_wgd_init <- slot_val("p_wgd", "init")
-  cfg$p_wgd_min <- slot_val("p_wgd", "lower")
-  cfg$p_wgd_upper <- slot_val("p_wgd", "upper")
+  cfg$wgd_model_version <- "wgd_v2"
+  cfg$p_wgd_base_init <- slot_val("p_wgd_base", "init")
+  cfg$p_wgd_base_min <- slot_val("p_wgd_base", "lower")
+  cfg$p_wgd_base_upper <- slot_val("p_wgd_base", "upper")
 
   cfg$o2_S0_init <- slot_val("o2_S0", "init")
   cfg$o2_S0_min <- slot_val("o2_S0", "lower")
@@ -1710,8 +1720,8 @@ simulate_one <- function(run_params, scenario, cfg, model_core = NULL) {
   o2_min_use <- as.numeric(.first_non_null_local(run_params$o2_min, cfg$o2_min, 0.0))
   if (!is.finite(o2_min_use) || o2_min_use < 0) o2_min_use <- 0.0
   o2_min_use <- min(max(o2_min_use, 0), o2_s0_upper_use)
-  p_wgd_use <- as.numeric(.first_non_null_local(run_params$p_wgd, cfg$p_wgd_init, 0.0))
-  if (!is.finite(p_wgd_use)) p_wgd_use <- 0.0
+  p_wgd_base_use <- as.numeric(.first_non_null_local(run_params$p_wgd_base, run_params[["p_wgd"]], cfg$p_wgd_base_init, 0.0))
+  if (!is.finite(p_wgd_base_use)) p_wgd_base_use <- 0.0
   boundary_mode <- as.character(.first_non_null_local(run_params$boundary, "drop"))
   burden_floor <- pmax(as.numeric(.first_non_null_local(cfg$burden_log_eps, 1e-12)), 0)
 
@@ -1752,7 +1762,8 @@ simulate_one <- function(run_params, scenario, cfg, model_core = NULL) {
     p_mis_base = as.numeric(.first_non_null_local(run_params$p_mis_base, cfg$p_mis_base, cfg$p_mis_base_init, 1e-5)),
     p_misseg = as.numeric(.first_non_null_local(run_params$p_misseg, 0.0)),
     k_o_mis = as.numeric(.first_non_null_local(run_params$k_o_mis, 50.0)),
-    p_wgd = as.numeric(p_wgd_use),
+    p_wgd_base = as.numeric(p_wgd_base_use),
+    p_wgd = 0,
     boundary = boundary_mode,
     eps_tail = as.numeric(1e-8),
     buffer_smax = as.numeric(.first_non_null_local(run_params$buffer_smax, cfg$buffer_smax_init, 0.8)),
@@ -1844,8 +1855,8 @@ evaluate_objective_components_raw <- function(par_transformed, scenarios, cfg) {
   o2_min_use <- as.numeric(.first_non_null_local(rp$o2_min, cfg_eval$o2_min, 0.0))
   if (!is.finite(o2_min_use) || o2_min_use < 0) o2_min_use <- 0.0
   o2_min_use <- min(max(o2_min_use, 0), o2_s0_upper_use)
-  p_wgd_use <- as.numeric(.first_non_null_local(rp$p_wgd, cfg_eval$p_wgd_init, 0.0))
-  if (!is.finite(p_wgd_use)) p_wgd_use <- 0.0
+  p_wgd_base_use <- as.numeric(.first_non_null_local(rp$p_wgd_base, cfg_eval$p_wgd_base_init, 0.0))
+  if (!is.finite(p_wgd_base_use)) p_wgd_base_use <- 0.0
   boundary_mode <- as.character(.first_non_null_local(rp$boundary, "drop"))
   sigma_burden_use <- as.numeric(.first_non_null_local(rp$sigma_burden, cfg_eval$sigma_burden, 0.35))
   if (!is.finite(sigma_burden_use) || sigma_burden_use <= 0) sigma_burden_use <- 0.35
@@ -1938,7 +1949,8 @@ evaluate_objective_components_raw <- function(par_transformed, scenarios, cfg) {
       p_mis_base = as.numeric(.first_non_null_local(rp$p_mis_base, cfg_eval$p_mis_base, cfg_eval$p_mis_base_init, 1e-5)),
       p_misseg = as.numeric(.first_non_null_local(rp$p_misseg, 0.0)),
       k_o_mis = as.numeric(.first_non_null_local(rp$k_o_mis, 50.0)),
-      p_wgd = as.numeric(p_wgd_use),
+      p_wgd_base = as.numeric(p_wgd_base_use),
+      p_wgd = 0,
       boundary = boundary_mode,
       eps_tail = as.numeric(1e-8),
       buffer_smax = as.numeric(.first_non_null_local(rp$buffer_smax, cfg_eval$buffer_smax_init, 0.8)),
@@ -2200,7 +2212,7 @@ run_optimizer <- function(objective_fn, lower, upper, cfg, argv, stage_label = "
           build_formals <- names(formals(get("cpp_o2simps_build_G_for_o2_triplet", mode = "function", inherits = TRUE)))
           sim_formals <- names(formals(get("cpp_o2simps_simulate_one", mode = "function", inherits = TRUE)))
           obj_formals <- names(formals(get("cpp_o2simps_objective_components_map", mode = "function", inherits = TRUE)))
-          ("p_wgd" %in% build_formals) &&
+          all(c("p_wgd_base", "p_wgd", "k_o_wgd") %in% build_formals) &&
             ("sim_args" %in% sim_formals) &&
             all(c("scenario_data", "objective_data", "state_data", "sim_args") %in% obj_formals)
         }
@@ -2288,7 +2300,7 @@ run_optimizer <- function(objective_fn, lower, upper, cfg, argv, stage_label = "
       build_formals <- names(formals(cpp_o2simps_build_G_for_o2_triplet))
       sim_formals <- names(formals(cpp_o2simps_simulate_one))
       obj_formals <- names(formals(cpp_o2simps_objective_components_map))
-      if (!("p_wgd" %in% build_formals) ||
+      if (!all(c("p_wgd_base", "p_wgd", "k_o_wgd") %in% build_formals) ||
           !("sim_args" %in% sim_formals) ||
           !all(c("scenario_data", "objective_data", "state_data", "sim_args") %in% obj_formals)) {
         stop("Worker C++ wrappers are stale: required packed objective formals are missing.")
@@ -3794,9 +3806,9 @@ main_fit_single_seed <- function(argv = parse_args(commandArgs(trailingOnly = TR
       "gamma_mu_init",
       "gamma_mu_min",
       "gamma_mu_max",
-      "p_wgd_init",
-      "p_wgd_min",
-      "p_wgd_upper",
+      "p_wgd_base_init",
+      "p_wgd_base_min",
+      "p_wgd_base_upper",
       "k_clear_init",
       "k_clear_min",
       "k_clear_max",
@@ -3942,9 +3954,9 @@ main_fit_single_seed <- function(argv = parse_args(commandArgs(trailingOnly = TR
       as.character(cfg$gamma_mu_init),
       as.character(cfg$gamma_mu_min),
       as.character(cfg$gamma_mu_max),
-      as.character(cfg$p_wgd_init),
-      as.character(cfg$p_wgd_min),
-      as.character(cfg$p_wgd_upper),
+      as.character(cfg$p_wgd_base_init),
+      as.character(cfg$p_wgd_base_min),
+      as.character(cfg$p_wgd_base_upper),
       as.character(cfg$k_clear_init),
       as.character(cfg$k_clear_min),
       as.character(cfg$k_clear_max),
@@ -3966,6 +3978,7 @@ main_fit_single_seed <- function(argv = parse_args(commandArgs(trailingOnly = TR
     )
   )
   summary_df <- filter_fit_summary_metrics_for_output_common(summary_df)
+  summary_df <- rbind(summary_df, data.frame(metric = "wgd_model_version", value = "wgd_v2"))
   write.table(summary_df, file = file.path(out_dir, "fit_summary.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
 
   write.table(preds$burden, file = file.path(out_dir, "burden_fit.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)

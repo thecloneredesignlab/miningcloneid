@@ -37,7 +37,7 @@ run_mixed_ploidy_perturbation_simulation <- function(argv = parse_args(commandAr
   trigger_burden_values <- parse_num_list(argv$trigger_burden_values, c(5e5, 1e6, 2e6, 5e6, 1e7))
   o2_values <- parse_num_list(argv$o2_values, c(0.5, 1, 2, 3, 4, 5))
   pmis_base_values <- parse_num_list(argv$pmis_base_values, c(5e-5, 5e-4, 5e-3, 5e-2, 5e-1))
-  p_wgd_values <- parse_num_list(argv$p_wgd_values, as.numeric(run_params$p_wgd) * c(1e-2, 1e-1, 1, 10, 100))
+  p_wgd_values <- parse_num_list(.first_non_null_local(argv$p_wgd_base_values, argv$p_wgd_values), as.numeric(run_params$p_wgd_base) * c(1e-2, 1e-1, 1, 10, 100))
   if (as_bool(argv$smoke, FALSE)) {
     initial_burden_values <- head(initial_burden_values, 1)
     trigger_burden_values <- head(trigger_burden_values, 1)

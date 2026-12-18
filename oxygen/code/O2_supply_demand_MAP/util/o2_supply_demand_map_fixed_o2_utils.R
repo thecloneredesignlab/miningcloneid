@@ -269,7 +269,7 @@ o2ipa_order_seeds <- function(seed_id) {
 
 o2ipa_target_params <- function() {
     c("O2_crit", "alpha_o2", "gamma_growth", "mu_hp", "p_misseg", "k_o_mis", "buffer_smax", "buffer_beta", "buffer_n_exp",
-        "n_O", "lam_max", "p_mis_base", "p_wgd", "gamma_mu", "o2_S0", "kappa_O", "eta_o2", "rho_2N")
+        "n_O", "lam_max", "p_mis_base", "p_wgd_base", "gamma_mu", "o2_S0", "kappa_O", "eta_o2", "rho_2N")
 }
 
 o2ipa_param_aliases <- function() {
@@ -277,13 +277,14 @@ o2ipa_param_aliases <- function() {
         mu_hp = c("mu_hp"), p_misseg = c("p_misseg", "p_mis", "p_missegregation"), k_o_mis = c("k_o_mis", "ko_mis", "k_O_mis"),
         buffer_smax = c("buffer_smax", "buffer_s_max"), buffer_beta = c("buffer_beta"), buffer_n_exp = c("buffer_n_exp",
             "buffer_n"), n_O = c("n_O", "n_o", "nO"), lam_max = c("lam_max", "lambda_max"), p_mis_base = c("p_mis_base",
-            "p_misseg_base"), p_wgd = c("p_wgd", "wgd_prob"), gamma_mu = c("gamma_mu"), o2_S0 = c("o2_S0", "O2_S0", "S0_o2"),
+            "p_misseg_base"), p_wgd_base = c("p_wgd_base", "p_wgd", "wgd_prob"), gamma_mu = c("gamma_mu"), o2_S0 = c("o2_S0", "O2_S0", "S0_o2"),
         kappa_O = c("kappa_O", "kappa_o"), eta_o2 = c("eta_o2", "eta_O2"), rho_2N = c("rho_2N", "rho2N"))
 }
 
 o2ipa_optimizer_transform <- function(parameter) {
+  if (identical(parameter, "p_wgd")) parameter <- "p_wgd_base"  # Legacy in vivo key
     log10_params <- c("O2_crit", "alpha_o2", "mu_hp", "p_misseg", "k_o_mis", "buffer_beta", "buffer_n_exp", "lam_max", "p_mis_base",
-        "p_wgd", "o2_S0", "kappa_O", "eta_o2", "rho_2N")
+        "p_wgd_base", "o2_S0", "kappa_O", "eta_o2", "rho_2N")
     if (parameter %in% log10_params)
         "log10"
     else "identity"

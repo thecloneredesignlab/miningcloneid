@@ -29,7 +29,7 @@ make_interaction_design <- function(run_params,
                                     experiment_name = "triggered_drug",
                                     scenario_prefix = "drug") {
   baseline_p_mis_base <- as.numeric(run_params$p_mis_base)
-  baseline_p_wgd <- as.numeric(run_params$p_wgd)
+  baseline_p_wgd <- as.numeric(run_params$p_wgd_base)
   expand.grid(
     o2_S0 = as.numeric(o2_values),
     p_wgd_post = as.numeric(p_wgd_values),
@@ -83,7 +83,7 @@ make_untreated_design <- function(run_params,
       trigger_burden_cells = NA_real_, trigger_day = NA_real_,
       actual_trigger_burden_cells = NA_real_,
       p_mis_base_pre = as.numeric(run_params$p_mis_base),
-      p_wgd_pre = as.numeric(run_params$p_wgd), p_wgd = p_wgd_post,
+      p_wgd_pre = as.numeric(run_params$p_wgd_base), p_wgd = p_wgd_post,
       varied_parameter = "factorial", varied_value = NA_real_, status = "untreated",
       post_treatment_duration_day = NA_real_, sim_end_day = as.numeric(horizon_day)
     ) %>%
@@ -299,7 +299,7 @@ run_factorial_interaction_simulation <- function(argv = parse_args(commandArgs(t
   o2_values <- parse_num_list(argv$o2_values, c(0.5, 1, 2, 3, 4, 5))
   sweep_ratios <- c(1e-2, 5e-2, 1e-1, 5e-1, 1, 5, 10, 50, 100)
   pmis_base_values <- parse_num_list(argv$pmis_base_values, 5e-3 * sweep_ratios)
-  p_wgd_values <- parse_num_list(argv$p_wgd_values, as.numeric(run_params$p_wgd) * sweep_ratios)
+  p_wgd_values <- parse_num_list(.first_non_null_local(argv$p_wgd_base_values, argv$p_wgd_values), as.numeric(run_params$p_wgd_base) * sweep_ratios)
   trigger_burden_values <- parse_num_list(argv$trigger_burden_values, c(5e5, 1e6, 2e6, 5e6, 1e7))
   if (as_bool(argv$smoke, FALSE)) {
     o2_values <- head(o2_values, 2); pmis_base_values <- head(pmis_base_values, 2)
@@ -351,7 +351,7 @@ run_factorial_interaction_simulation <- function(argv = parse_args(commandArgs(t
       dr <- design[i, , drop = FALSE]
       message("[", i, "/", nrow(design), "] ", dr$scenario_id)
       rp <- run_params; rp$o2_S0 <- as.numeric(dr$o2_S0)
-      rp$p_wgd <- as.numeric(dr$p_wgd_post); rp$p_mis_base <- as.numeric(dr$p_mis_base_post)
+      rp$p_wgd_base <- as.numeric(dr$p_wgd_post); rp$p_mis_base <- as.numeric(dr$p_mis_base_post)
       sim <- simulate_factorial_trajectory(
         init_state, rp, cfg, untreated_horizon_day, report_dt,
         scenario_id = dr$scenario_id, experiment = dr$experiment,
@@ -366,7 +366,7 @@ run_factorial_interaction_simulation <- function(argv = parse_args(commandArgs(t
     for (i in seq_len(nrow(pre_grid))) {
       key <- format_value_label(pre_grid$o2_S0[[i]])
       rp <- run_params; rp$o2_S0 <- as.numeric(pre_grid$o2_S0[[i]])
-      rp$p_wgd <- as.numeric(run_params$p_wgd); rp$p_mis_base <- as.numeric(run_params$p_mis_base)
+      rp$p_wgd_base <- as.numeric(run_params$p_wgd_base); rp$p_mis_base <- as.numeric(run_params$p_mis_base)
       message("[pre ", i, "/", nrow(pre_grid), "] O2=", signif(rp$o2_S0, 6))
       pre_cache[[key]] <- simulate_factorial_trajectory(
         init_state, rp, cfg, pre_horizon_day, trigger_check_dt,
@@ -398,10 +398,10 @@ run_factorial_interaction_simulation <- function(argv = parse_args(commandArgs(t
         dr$intermittent_on_day <- intermittent_on_day; dr$intermittent_off_day <- intermittent_off_day
       }
       rp_post <- run_params; rp_post$o2_S0 <- as.numeric(dr$o2_S0)
-      rp_post$p_wgd <- as.numeric(dr$p_wgd_post); rp_post$p_mis_base <- as.numeric(dr$p_mis_base_post)
+      rp_post$p_wgd_base <- as.numeric(dr$p_wgd_post); rp_post$p_mis_base <- as.numeric(dr$p_mis_base_post)
       if (identical(mode, "intermittent_drug")) {
         rp_off <- run_params; rp_off$o2_S0 <- as.numeric(dr$o2_S0)
-        rp_off$p_wgd <- as.numeric(run_params$p_wgd); rp_off$p_mis_base <- as.numeric(run_params$p_mis_base)
+        rp_off$p_wgd_base <- as.numeric(run_params$p_wgd_base); rp_off$p_mis_base <- as.numeric(run_params$p_mis_base)
         post <- simulate_intermittent_post(
           as.numeric(pre$live_state[hit, ]), as.numeric(pre$dead_hypoxia_state[hit, ]),
           as.numeric(pre$dead_buffer_state[hit, ]), rp_post, rp_off, cfg, trigger_day,

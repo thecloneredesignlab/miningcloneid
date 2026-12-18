@@ -48,6 +48,7 @@ build_joint_soft_coupling_master_table <- function(
     soft_path <- file.path(pair_dir, "extra_results", "joint_soft_coupling_all.tsv")
     summary_path <- file.path(pair_dir, "extra_results", "seed_summary.tsv")
     soft <- o2jca_read_tsv(soft_path)
+    soft$parameter[soft$parameter == "p_wgd"] <- "p_wgd_base"
     summary <- o2jca_read_tsv(summary_path)
     o2jca_assert_columns(soft, c("parameter", "vivo_natural", "vitro_natural", "ratio_vivo_to_vitro", "seed"), pair_id)
     o2jca_assert_columns(summary, c("seed", "objective"), paste0(pair_id, " seed summary"))

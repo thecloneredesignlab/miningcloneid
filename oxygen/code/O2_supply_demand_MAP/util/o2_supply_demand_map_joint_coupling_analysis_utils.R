@@ -147,7 +147,7 @@ o2jca_normalize_seed <- function(x) {
 o2jca_parameter_levels <- function() {
   c(
     "O2_crit", "n_O", "alpha_o2", "gamma_growth", "lam_max", "mu_hp",
-    "gamma_mu", "p_mis_base", "p_misseg", "k_o_mis", "p_wgd",
+    "gamma_mu", "p_mis_base", "p_misseg", "k_o_mis", "p_wgd_base",
     "buffer_smax", "buffer_beta", "buffer_n_exp"
   )
 }
@@ -468,6 +468,7 @@ o2jca_objective_strata <- function(seed_summary) {
 
 o2jca_read_joint_master <- function(path) {
   data <- o2jca_read_tsv(path)
+  if ("parameter" %in% names(data)) data$parameter[data$parameter == "p_wgd"] <- "p_wgd_base"
   o2jca_assert_columns(
     data,
     c("pair_id", "seed", "parameter", "ratio_vivo_to_vitro", "log2_ratio_vivo_to_vitro", "ratio_class"),

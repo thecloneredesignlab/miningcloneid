@@ -82,7 +82,7 @@ testthat::test_that("default soft-coupling list matches the joint split policy",
     "O2_crit", "mu_hp", "p_misseg", "k_o_mis",
     "buffer_smax", "buffer_beta", "buffer_n_exp", "n_O",
     "alpha_o2", "gamma_growth", "lam_max", "p_mis_base",
-    "p_wgd", "gamma_mu"
+    "p_wgd_base", "gamma_mu"
   )
   actual <- joint_backend_env$joint_soft_split_natural_param_names(
     cfg_raw = list(joint_soft_coupling_enable = TRUE)
@@ -627,4 +627,22 @@ testthat::test_that("soft-coupled p_mis_base reaches the in vitro objective", {
   testthat::expect_equal(comp$soft_coupling_derived$vitro_transformed, -6, tolerance = 1e-12)
   testthat::expect_equal(comp$invitro_run_params$p_mis_base, 1e-6, tolerance = 1e-12)
   testthat::expect_equal(seen_p_mis_base, 1e-6, tolerance = 1e-12)
+})
+
+testthat::test_that("joint WGD starts distinguish legacy constants and zero-capable increments", {
+  backend <- joint_backend_env
+  mapped <- backend$joint_transform_natural_best_map(c(
+    p_wgd_base = 1e-5, p_wgd = 1e-4, k_o_wgd = 1e-3
+  ), "invitro")
+  testthat::expect_equal(mapped[["log10_p_wgd_base"]], -5)
+  testthat::expect_equal(mapped[["per_thousand_p_wgd"]], 0.1)
+  testthat::expect_equal(mapped[["log10_k_o_wgd"]], -3)
+  testthat::expect_equal(backend$joint_transformed_to_natural(0.1, "p_wgd"), 1e-4)
+  testthat::expect_equal(backend$joint_transformed_to_natural(0, "p_wgd"), 0)
+  old <- backend$joint_transform_natural_best_map(c(p_wgd = 1e-4), "invitro")
+  testthat::expect_identical(old, c(log10_p_wgd_base = -4))
+  new <- backend$joint_transform_natural_best_map(c(p_wgd_base = 1e-4, p_wgd = 0), "invivo")
+  testthat::expect_identical(new, old)
+  cfg <- list(joint_soft_coupling_enable = TRUE, joint_soft_coupling_params = "p_wgd")
+  testthat::expect_identical(backend$joint_soft_split_natural_param_names(cfg), "p_wgd_base")
 })

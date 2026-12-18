@@ -79,7 +79,7 @@ compute_misseg_death_rate <- function(lambda, O2, N, run_params, cfg = NULL, mod
         stop("lambda, O2, and N must have equal lengths.")
     }
     p_mis <- get(".pmisseg_of_O2", envir = model_env, inherits = TRUE)(O2 = O2, run_params = run_params, N = N)
-    p_wgd <- get(".p_wgd_of_O2", envir = model_env, inherits = TRUE)(O2 = O2, run_params = run_params)
+    p_wgd <- get(".p_wgd_of_O2", envir = model_env, inherits = TRUE)(O2 = O2, run_params = run_params, N = N)
     pr_delta <- get(".pr_delta_vec", envir = model_env, inherits = TRUE)
     buffer_smax <- as.numeric(run_params$buffer_smax %||% 1)
     if (!is.finite(buffer_smax))

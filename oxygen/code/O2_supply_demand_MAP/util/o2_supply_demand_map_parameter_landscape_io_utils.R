@@ -178,18 +178,18 @@ umap_parameter_set <- function(dataset) {
     return(c(
       "O2_crit", "mu_hp", "p_misseg", "k_o_mis", "buffer_smax", "buffer_beta",
       "buffer_n_exp", "n_O", "alpha_o2", "gamma_growth", "lam_max", "p_mis_base",
-      "p_wgd", "gamma_mu"
+      "p_wgd_base", "p_wgd", "k_o_wgd", "gamma_mu"
     ))
   }
   c(
     "lam_max", "p_mis_base", "p_misseg", "k_o_mis", "buffer_smax", "buffer_beta",
-    "buffer_n_exp", "p_wgd", "o2_S0", "kappa_O", "eta_o2", "alpha_o2",
+    "buffer_n_exp", "p_wgd_base", "o2_S0", "kappa_O", "eta_o2", "alpha_o2",
     "gamma_growth", "mu_hp", "gamma_mu", "O2_crit", "n_O", "k_clear"
   )
 }
 umap_log10_parameter_set <- function(dataset) intersect(c(
   "lam_max", "p_mis_base", "p_misseg", "k_o_mis", "buffer_beta", "buffer_n_exp",
-  "p_wgd", "o2_S0", "kappa_O", "eta_o2", "alpha_o2", "mu_hp", "O2_crit", "k_clear"
+  "p_wgd_base", "k_o_wgd", "o2_S0", "kappa_O", "eta_o2", "alpha_o2", "mu_hp", "O2_crit", "k_clear"
 ), umap_parameter_set(dataset))
 
 o2pl_simulation_tables_dir <- function(root_dir = o2pl_default_result_root(), dataset = NULL) {

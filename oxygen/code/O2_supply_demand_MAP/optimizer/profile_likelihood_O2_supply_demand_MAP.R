@@ -142,6 +142,7 @@ read_natural_parameter_table <- function(path) {
   if (!("description" %in% names(tab))) tab$description <- ""
   if (!("source" %in% names(tab))) tab$source <- ""
   tab$param_symbol <- trimws(as.character(tab$param_symbol))
+  if (!"p_wgd_base" %in% tab$param_symbol) tab$param_symbol[tab$param_symbol == "p_wgd"] <- "p_wgd_base"
   if (any(!nzchar(tab$param_symbol))) {
     stop("Blank param_symbol values were found in ", path)
   }
@@ -218,6 +219,7 @@ target_parameters_from_table <- function(parameter_table) {
 resolve_profile_parameter <- function(target_table, argv) {
   if (!is.null(argv$param_name) && nzchar(trimws(as.character(argv$param_name)))) {
     param_name <- trimws(as.character(argv$param_name))
+    if (param_name == "p_wgd" && !"p_wgd" %in% target_table$param_symbol) param_name <- "p_wgd_base"
     hit <- which(as.character(target_table$param_symbol) == param_name)
     if (length(hit) != 1L) {
       stop("Parameter ", param_name, " was not found in the estimated-parameter target list.")

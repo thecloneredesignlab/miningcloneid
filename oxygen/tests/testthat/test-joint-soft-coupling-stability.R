@@ -71,7 +71,7 @@ testthat::test_that("audited biological process map covers exactly the 14 soft-c
   testthat::expect_setequal(map$parameter, o2jca_parameter_levels())
   testthat::expect_equal(nrow(map), 14L)
   testthat::expect_equal(map$primary_process[map$parameter == "p_mis_base"], "CIN/missegregation")
-  testthat::expect_equal(map$primary_process[map$parameter == "p_wgd"], "Whole-genome doubling")
+  testthat::expect_equal(map$primary_process[map$parameter == "p_wgd_base"], "Whole-genome doubling")
   testthat::expect_true(all(map$mapping_status == "audited_from_parameter_table"))
 })
 

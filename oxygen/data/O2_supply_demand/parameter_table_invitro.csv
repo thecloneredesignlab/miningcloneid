@@ -5,7 +5,9 @@ k_o_mis,TRUE,0.00001,0.001,0.02,model_calibration,stress-associated death-hazard
 buffer_smax,FALSE,0.8,0,1,model_calibration,maximum per-copy post-missegregation survival factor,TRUE
 buffer_beta,FALSE,1,0.01,10,model_calibration,ploidy-dependent post-missegregation viability-loss strength,TRUE
 buffer_n_exp,FALSE,1,0.1,10,model_calibration,exponent controlling ploidy dependence of post-missegregation survival,TRUE
-p_wgd,TRUE,0.0001,0.00001,0.001,model_calibration,constant per-division whole-genome doubling probability,TRUE
+p_wgd_base,TRUE,0.00001,0.00001,0.001,model_calibration,baseline per-division whole-genome doubling probability,TRUE
+p_wgd,TRUE,0.0001,0,0.001,model_calibration,maximum stress-induced WGD probability increment per division,TRUE
+k_o_wgd,TRUE,0.001,0.00001,0.02,model_calibration,death hazard for half-maximal WGD induction in day^-1,TRUE
 o2_S0,TRUE,3.5,2,5,model_calibration,low-burden effective oxygen supply level in percent O2,FALSE
 kappa_O,TRUE,0.5,0.1,1.2,model_calibration,oxygen-drop amplitude in the chromosome-number-weighted supply-demand target,FALSE
 eta_o2,TRUE,1.2,1,2,model_calibration,chromosome-number-weighted oxygen-demand exponent,FALSE

@@ -213,18 +213,39 @@ inline double resource_stress_cpp(
 }
 
 // -----------------------------------------------------------------------------
-// Function: constant_p_wgd_cpp
-// Purpose: Compute the constant per-division WGD probability.
-// Parameters:
-//   - p_wgd: Per-division whole-genome doubling probability.
-// Returns:
-//   double return value containing the computed result.
-// -----------------------------------------------------------------------------
-inline double constant_p_wgd_cpp(double p_wgd) {
-  if (!std::isfinite(p_wgd) || p_wgd <= 0.0) return 0.0;
-  return clamp01(p_wgd);
+// WGD is per division. Legacy callers supply only the constant p_wgd.
+// With a baseline present, p_wgd is the inducible increment.
+struct WgdResponse {
+  double base;
+  double increment;
+  double half_saturation;
+};
+
+inline WgdResponse wgd_response_cpp(double base, double increment, double k) {
+  if (R_IsNA(base)) return {std::isfinite(increment) ? clamp01(increment) : 0.0, 0.0, 0.0};
+  if (!std::isfinite(base) || base < 0.0 || base > 1.0 ||
+      !std::isfinite(increment) || increment < 0.0 || increment > 1.0)
+    stop("Invalid WGD baseline or increment.");
+  if (increment == 0.0) return {base, 0.0, 0.0};
+  if (!std::isfinite(k) || k <= 0.0)
+    stop("Positive p_wgd requires a positive k_o_wgd.");
+  return {base, increment, k};
 }
 
+inline WgdResponse read_wgd_response_cpp(const List& args) {
+  return wgd_response_cpp(
+    args.containsElementNamed("p_wgd_base") ? as<double>(args["p_wgd_base"]) : NA_REAL,
+    args.containsElementNamed("p_wgd") ? as<double>(args["p_wgd"]) : 0.0,
+    args.containsElementNamed("k_o_wgd") ? as<double>(args["k_o_wgd"]) : 0.0
+  );
+}
+
+inline double resolve_pwgd_for_death(double mu, const WgdResponse& wgd) {
+  if (wgd.increment == 0.0) return wgd.base;
+  return clamp01(wgd.base + wgd.increment * (mu / (mu + wgd.half_saturation)));
+}
+
+// -----------------------------------------------------------------------------
 // -----------------------------------------------------------------------------
 // Function: lambda_base_from_o2_cpp
 // Purpose: Compute baseline proliferation as the maximal growth rate.
@@ -978,7 +999,7 @@ inline double resolve_pmis_for_death(
 //   - p_mis_base: Baseline per-chromosome missegregation probability.
 //   - p_misseg: Death-linked missegregation amplification scale.
 //   - k_o_mis: Half-saturation scale for death-linked missegregation (mu_eff scale).
-//   - p_wgd: Constant per-division WGD probability.
+//   - p_wgd: Maximum WGD increment, or legacy constant when p_wgd_base is absent.
 //   - boundary: Boundary handling mode when transitions leave the ploidy grid.
 //   - eps_tail: Small truncation threshold for tail probabilities.
 //   - buffer_smax: Maximum per-copy survival factor.
@@ -1014,7 +1035,9 @@ List cpp_o2simps_build_G_for_o2_triplet(
     double mu_hp = 0.0,
     double gamma_mu = 1.0,
     double n_O = 1.0,
-    std::string ploidy_O2_death = "diploid_NULL"
+    std::string ploidy_O2_death = "diploid_NULL",
+    double p_wgd_base = NA_REAL,
+    double k_o_wgd = 0.0
 ) {
   const int R = N0max - N0min + 1;
   if (R <= 0) stop("Nmax must be >= Nmin");
@@ -1057,7 +1080,8 @@ List cpp_o2simps_build_G_for_o2_triplet(
     );
   };
 
-  const double pw = constant_p_wgd_cpp(p_wgd);
+  const WgdResponse wgd = wgd_response_cpp(p_wgd_base, p_wgd, k_o_wgd);
+  NumericVector wgd_probability(R);
 
   std::vector<int> ii;
   std::vector<int> jj;
@@ -1075,6 +1099,8 @@ List cpp_o2simps_build_G_for_o2_triplet(
     const int N = N0min + c;
     const double lam_N = lam_for_N(N);
     const double mu_N = mu_for_N(N);
+    const double pw = resolve_pwgd_for_death(mu_N, wgd);
+    wgd_probability[c] = pw;
     const double p_mis_N = resolve_pmis_for_death(
       mu_N,
       p_mis_base,
@@ -1170,6 +1196,7 @@ List cpp_o2simps_build_G_for_o2_triplet(
     _["x"] = NumericVector(xx.begin(), xx.end()),
     _["nrow"] = R,
     _["ncol"] = R,
+    _["p_wgd_effective"] = wgd_probability,
     _["dead_buffer_rate"] = NumericVector(dead_buffer_rate.begin(), dead_buffer_rate.end()),
     _["misseg_nonviable_rate"] = NumericVector(misseg_nonviable_rate.begin(), misseg_nonviable_rate.end()),
     _["boundary_dropped_rate"] = NumericVector(boundary_dropped_rate_vec.begin(), boundary_dropped_rate_vec.end()),
@@ -1233,7 +1260,7 @@ inline std::uint64_t bits_of_double_cpp(double x) {
 //   - p_mis_base: Baseline per-chromosome missegregation probability.
 //   - p_misseg: Death-linked missegregation amplification scale.
 //   - k_o_mis: Half-saturation scale for death-linked missegregation (mu_eff scale).
-//   - p_wgd: Constant per-division WGD probability.
+//   - p_wgd: Maximum WGD increment, or legacy constant when p_wgd_base is absent.
 //   - boundary: Boundary handling mode when transitions leave the ploidy grid.
 //   - eps_tail: Small truncation threshold for tail probabilities.
 //   - buffer_smax: Maximum per-copy survival factor.
@@ -1252,7 +1279,7 @@ inline std::size_t g_cache_signature_cpp(
     double p_mis_base,
     double p_misseg,
     double k_o_mis,
-    double p_wgd,
+    const WgdResponse& wgd,
     const std::string& boundary,
     double eps_tail,
     double buffer_smax,
@@ -1278,7 +1305,9 @@ inline std::size_t g_cache_signature_cpp(
   hash_combine_cpp(seed, bits_of_double_cpp(p_mis_base));
   hash_combine_cpp(seed, bits_of_double_cpp(p_misseg));
   hash_combine_cpp(seed, bits_of_double_cpp(k_o_mis));
-  hash_combine_cpp(seed, bits_of_double_cpp(p_wgd));
+  hash_combine_cpp(seed, bits_of_double_cpp(wgd.base));
+  hash_combine_cpp(seed, bits_of_double_cpp(wgd.increment));
+  hash_combine_cpp(seed, bits_of_double_cpp(wgd.half_saturation));
   hash_combine_cpp(seed, boundary);
   hash_combine_cpp(seed, bits_of_double_cpp(eps_tail));
   hash_combine_cpp(seed, bits_of_double_cpp(buffer_smax));
@@ -1513,7 +1542,7 @@ List cpp_o2simps_simulate_one(List sim_args) {
   double p_mis_base = as<double>(sim_args["p_mis_base"]);
   double p_misseg = as<double>(sim_args["p_misseg"]);
   double k_o_mis = as<double>(sim_args["k_o_mis"]);
-  double p_wgd = as<double>(sim_args["p_wgd"]);
+  const WgdResponse wgd = read_wgd_response_cpp(sim_args);
   std::string boundary = as<std::string>(sim_args["boundary"]);
   double eps_tail = as<double>(sim_args["eps_tail"]);
   double buffer_smax = as<double>(sim_args["buffer_smax"]);
@@ -1633,7 +1662,7 @@ List cpp_o2simps_simulate_one(List sim_args) {
     p_mis_base,
     p_misseg,
     k_o_mis,
-    p_wgd,
+    wgd,
     boundary,
     eps_tail,
     buffer_smax,
@@ -1811,7 +1840,7 @@ List cpp_o2simps_simulate_one(List sim_args) {
         p_mis_base,
         p_misseg,
         k_o_mis,
-        p_wgd,
+        wgd.increment,
         boundary,
         eps_tail,
         buffer_smax,
@@ -1825,7 +1854,9 @@ List cpp_o2simps_simulate_one(List sim_args) {
         mu_hp,
         gamma_mu,
         n_O_use,
-        ploidy_O2_death_mode_name
+        ploidy_O2_death_mode_name,
+        wgd.base,
+        wgd.half_saturation
       );
       SparseCacheEntry entry = build_sparse_cache_entry_from_triplet(tri);
       auto insert_res = shared_G_cache.emplace(gkey, std::move(entry));
@@ -2186,7 +2217,7 @@ List cpp_o2simps_objective_components_map(
   double p_mis_base = as<double>(sim_args["p_mis_base"]);
   double p_misseg = as<double>(sim_args["p_misseg"]);
   double k_o_mis = as<double>(sim_args["k_o_mis"]);
-  double p_wgd = as<double>(sim_args["p_wgd"]);
+  const WgdResponse wgd = read_wgd_response_cpp(sim_args);
   std::string boundary = as<std::string>(sim_args["boundary"]);
   double eps_tail = as<double>(sim_args["eps_tail"]);
   double buffer_smax = as<double>(sim_args["buffer_smax"]);
@@ -2295,7 +2326,9 @@ List cpp_o2simps_objective_components_map(
     sim_one_args["p_mis_base"] = p_mis_base;
     sim_one_args["p_misseg"] = p_misseg;
     sim_one_args["k_o_mis"] = k_o_mis;
-    sim_one_args["p_wgd"] = p_wgd;
+    sim_one_args["p_wgd_base"] = wgd.base;
+    sim_one_args["p_wgd"] = wgd.increment;
+    sim_one_args["k_o_wgd"] = wgd.half_saturation;
     sim_one_args["boundary"] = boundary;
     sim_one_args["eps_tail"] = eps_tail;
     sim_one_args["buffer_smax"] = buffer_smax;

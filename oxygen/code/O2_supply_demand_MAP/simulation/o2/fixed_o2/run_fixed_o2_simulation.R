@@ -604,10 +604,13 @@ validate_range <- function(rp, name, lower = -Inf, upper = Inf, strict_lower = F
 }
 
 prepare_run_params <- function(param_values, simulation, cfg, fixed_o2) {
+  if (!"p_wgd_base" %in% names(param_values)) {
+    names(param_values)[names(param_values) == "p_wgd"] <- "p_wgd_base"
+  }
   core_required <- c(
     "lam_max", "p_mis_base", "p_misseg", "k_o_mis",
     "buffer_smax", "buffer_beta", "buffer_n_exp",
-    "p_wgd", "alpha_o2", "gamma_growth", "mu_hp",
+    "p_wgd_base", "alpha_o2", "gamma_growth", "mu_hp",
     "gamma_mu", "O2_crit", "n_O"
   )
   required <- switch(
@@ -621,7 +624,7 @@ prepare_run_params <- function(param_values, simulation, cfg, fixed_o2) {
     stop("Missing required ", simulation, " parameter(s): ", paste(missing, collapse = ", "))
   }
 
-  rp <- as.list(param_values)
+  rp <- o2sd_normalize_wgd(as.list(param_values))
   rp$boundary <- as.character(.first_non_null_local(rp$boundary, cfg$boundary, "drop"))
   rp$o2_S0 <- as.numeric(fixed_o2)
   rp$o2_min <- as.numeric(.first_non_null_local(rp$o2_min, cfg$o2_min, 0.0))
@@ -1134,7 +1137,7 @@ build_rate_table <- function(cfg, run_params, fixed_o2) {
   ))
   mu <- as.numeric(.mu_eff_of_O2(O2 = O2_vec, run_params = run_params, N = grid_pre))
   pmiss <- as.numeric(.pmisseg_of_O2(O2 = O2_vec, run_params = run_params, N = grid_pre))
-  pwgd <- as.numeric(.p_wgd_of_O2(O2 = O2_vec, run_params = run_params))
+  pwgd <- as.numeric(.p_wgd_of_O2(O2 = O2_vec, run_params = run_params, N = grid_pre))
 
   tri <- cpp_o2simps_build_G_for_o2_triplet(
     O2 = as.numeric(fixed_o2),
@@ -1147,7 +1150,9 @@ build_rate_table <- function(cfg, run_params, fixed_o2) {
     p_mis_base = as.numeric(.first_non_null_local(run_params$p_mis_base, 1e-5)),
     p_misseg = as.numeric(.first_non_null_local(run_params$p_misseg, 0.0)),
     k_o_mis = as.numeric(.first_non_null_local(run_params$k_o_mis, 50.0)),
-    p_wgd = as.numeric(.first_non_null_local(run_params$p_wgd, 0.0)),
+    p_wgd_base = run_params$p_wgd_base,
+    p_wgd = run_params$p_wgd,
+    k_o_wgd = .first_non_null_local(run_params$k_o_wgd, 0),
     boundary = as.character(.first_non_null_local(run_params$boundary, "drop")),
     eps_tail = 1e-8,
     buffer_smax = as.numeric(.first_non_null_local(run_params$buffer_smax, 1.0)),
@@ -1179,7 +1184,11 @@ build_rate_table <- function(cfg, run_params, fixed_o2) {
     lambda_growth_rate = lam,
     mu_hypoxia_death_rate = mu,
     p_miss = pmiss,
-    p_wgd = pwgd,
+    p_wgd_base = run_params$p_wgd_base,
+    p_wgd = run_params$p_wgd,
+    p_wgd_induced = pwgd - run_params$p_wgd_base,
+    p_wgd_effective = pwgd,
+    wgd_flux = lam * pwgd,
     dead_buffer_rate = as.numeric(tri$dead_buffer_rate),
     misseg_nonviable_rate = as.numeric(tri$misseg_nonviable_rate),
     boundary_dropped_rate = as.numeric(tri$boundary_dropped_rate),
@@ -1230,7 +1239,9 @@ make_sim_args <- function(init_state, cfg, run_params, time_grid, fixed_o2) {
     p_mis_base = as.numeric(run_params$p_mis_base),
     p_misseg = as.numeric(run_params$p_misseg),
     k_o_mis = as.numeric(run_params$k_o_mis),
-    p_wgd = as.numeric(run_params$p_wgd),
+    p_wgd_base = run_params$p_wgd_base,
+    p_wgd = run_params$p_wgd,
+    k_o_wgd = .first_non_null_local(run_params$k_o_wgd, 0),
     boundary = as.character(.first_non_null_local(run_params$boundary, "drop")),
     eps_tail = 1e-8,
     buffer_smax = as.numeric(run_params$buffer_smax),
@@ -1293,8 +1304,14 @@ simulate_one <- function(sim_id, init_state, cfg, run_params, time_grid, fixed_o
   if (!identical(dim(dead_hypoxia_state), expected_dim)) stop("Unexpected dead_hypoxia_state_obs shape.")
   if (!identical(dim(dead_buffer_state), expected_dim)) stop("Unexpected dead_buffer_state_obs shape.")
 
+  divisions <- as.numeric(live_state %*% rate_table$lambda_growth_rate)
+  events <- as.numeric(live_state %*% rate_table$wgd_flux)
+  live <- rowSums(live_state)
   population <- data.frame(
     simulation_id = as.integer(sim_id),
+    p_wgd_effective = ifelse(divisions > 0, events / divisions, NA_real_),
+    wgd_flux = ifelse(live > 0, events / live, NA_real_),
+    wgd_events_per_day = events,
     step = as.integer(time_grid$keep_steps),
     day = as.numeric(time_grid$days),
     requested_time_days = as.numeric(time_grid$requested_time_days),

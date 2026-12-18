@@ -10,9 +10,10 @@ function(fit_dir, cfg = NULL) {
         stop("best_params.tsv must contain columns: parameter, value")
     }
     vals <- setNames(as.numeric(tab$value), as.character(tab$parameter))
+    if (!"p_wgd_base" %in% names(vals)) names(vals)[names(vals) == "p_wgd"] <- "p_wgd_base"
     needed_common <- c("lam_max", "p_misseg", "k_o_mis", "o2_S0", "kappa_O", "eta_o2", "alpha_o2", "gamma_growth", "mu_hp",
         "gamma_mu", "O2_crit", "n_O", "k_clear")
-    needed <- c(needed_common, "buffer_smax", "buffer_beta", "buffer_n_exp", "p_wgd")
+    needed <- c(needed_common, "buffer_smax", "buffer_beta", "buffer_n_exp", "p_wgd_base")
     miss <- setdiff(needed, names(vals))
     if (length(miss) > 0) {
         stop("best_params.tsv missing parameters: ", paste(miss, collapse = ", "))
@@ -135,7 +136,7 @@ function(run_params, scenario, cfg, report_dt = 1) {
             0.005)), o2_cache_profile = isTRUE(.first_non_null_local(cfg$o2_cache_profile, FALSE)), O2_growth = isTRUE(o2_growth_use),
         lam_max = as.numeric(run_params$lam_max), p_mis_base = as.numeric(.first_non_null_local(run_params$p_mis_base, cfg$p_mis_base,
             cfg$p_mis_base_init, 1e-05)), p_misseg = as.numeric(.first_non_null_local(run_params$p_misseg, 0)), k_o_mis = as.numeric(.first_non_null_local(run_params$k_o_mis,
-            50)), p_wgd = as.numeric(.first_non_null_local(run_params$p_wgd, 0)), boundary = as.character(.first_non_null_local(run_params$boundary,
+            50)), p_wgd_base = run_params$p_wgd_base, p_wgd = 0, boundary = as.character(.first_non_null_local(run_params$boundary,
             "drop")), eps_tail = as.numeric(1e-08), buffer_smax = as.numeric(buffer_smax_use), buffer_beta = as.numeric(buffer_beta_use),
         buffer_n_exp = as.numeric(buffer_n_exp_use), N_unit = as.integer(cfg$N_UNIT), beta_size = 0, alpha_o2 = as.numeric(.first_non_null_local(run_params$alpha_o2,
             cfg$alpha_o2_init, 0.5)), gamma_growth = as.numeric(.first_non_null_local(run_params$gamma_growth, cfg$gamma_growth_init,

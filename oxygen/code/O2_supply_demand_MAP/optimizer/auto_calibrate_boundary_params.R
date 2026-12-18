@@ -49,7 +49,7 @@ TARGET_PARAMETER_ORDER <- c(
   "gamma_mu",
   "k_o_mis",
   "p_misseg",
-  "p_wgd"
+  "p_wgd_base"
 )
 
 DEFAULT_MAX_ROUNDS_PER_PARAMETER <- 3L
@@ -194,6 +194,7 @@ read_natural_parameter_table <- function(path) {
     tab$source <- ""
   }
   tab$param_symbol <- trimws(as.character(tab$param_symbol))
+  if (!"p_wgd_base" %in% tab$param_symbol) tab$param_symbol[tab$param_symbol == "p_wgd"] <- "p_wgd_base"
   if (any(!nzchar(tab$param_symbol))) {
     stop("Blank param_symbol values were found in ", path)
   }

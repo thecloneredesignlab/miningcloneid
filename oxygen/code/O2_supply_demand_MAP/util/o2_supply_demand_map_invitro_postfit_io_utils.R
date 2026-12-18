@@ -26,7 +26,9 @@ ivt_sim_write_tsv <- function(x, path) {
 ivt_sim_extract_payload <- function(fit_result, fit_dir, best_params_path = NULL) {
   if (!is.list(fit_result)) stop("fit_result.rds must contain a list.")
   comp <- fit_result$best_components
-  if (is.list(comp) && !is.null(comp$invitro)) comp <- comp$invitro
+  joint <- is.list(comp) && is.list(comp[["invitro"]])
+  joint_params <- if (joint) comp[["invitro_run_params"]]
+  if (joint) comp <- comp[["invitro"]]
   if (!is.list(comp)) stop("fit_result.rds does not contain in-vitro best_components.")
 
   cfg <- ivt_sim_first_non_null(
@@ -39,6 +41,7 @@ ivt_sim_extract_payload <- function(fit_result, fit_dir, best_params_path = NULL
   cfg <- normalize_sim_cfg_common(cfg, context = "viz")
 
   run_params <- ivt_sim_first_non_null(
+    joint_params,
     fit_result$best_params,
     fit_result$invitro_run_params,
     comp$invitro_run_params,
@@ -49,7 +52,8 @@ ivt_sim_extract_payload <- function(fit_result, fit_dir, best_params_path = NULL
   if (!is.list(run_params)) stop("fit_result.rds does not contain in-vitro best parameters.")
 
   if (is.null(best_params_path)) {
-    candidate <- file.path(fit_dir, "best_params.tsv")
+    # The joint best_params.tsv contains the in vivo projection.
+    candidate <- file.path(fit_dir, if (joint) "invitro_effective_params.tsv" else "best_params.tsv")
     if (file.exists(candidate)) best_params_path <- candidate
   }
   if (!is.null(best_params_path) && file.exists(best_params_path)) {
@@ -59,6 +63,11 @@ ivt_sim_extract_payload <- function(fit_result, fit_dir, best_params_path = NULL
       check.names = FALSE
     )
     if (all(c("parameter", "value") %in% names(best_df))) {
+      if ("p_wgd" %in% best_df$parameter && !"p_wgd_base" %in% best_df$parameter) {
+        best_df$parameter[best_df$parameter == "p_wgd"] <- "p_wgd_base"
+        run_params$p_wgd <- 0
+        run_params$k_o_wgd <- NULL
+      }
       for (i in seq_len(nrow(best_df))) {
         name <- as.character(best_df$parameter[[i]])
         value <- suppressWarnings(as.numeric(best_df$value[[i]]))

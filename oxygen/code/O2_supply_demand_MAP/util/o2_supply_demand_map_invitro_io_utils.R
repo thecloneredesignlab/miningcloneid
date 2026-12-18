@@ -214,6 +214,11 @@ ivt_load_run_params_from_row <- function(best_row, cfg) {
     nm <- sub("^nat__", "", col)
     run_params[[nm]] <- as.numeric(best_row[[col]][[1]])
   }
+  if ("nat__p_wgd" %in% nat_cols && !"nat__p_wgd_base" %in% nat_cols) {
+    run_params$p_wgd_base <- run_params$p_wgd
+    run_params$p_wgd <- 0
+    run_params$k_o_wgd <- NULL
+  }
   if ("p_mis_base" %in% names(best_row)) {
     run_params$p_mis_base <- as.numeric(best_row$p_mis_base[[1]])
   }

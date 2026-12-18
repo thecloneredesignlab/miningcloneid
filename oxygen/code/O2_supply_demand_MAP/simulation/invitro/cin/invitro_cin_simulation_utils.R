@@ -12,6 +12,10 @@ ivt_sim_compute_missegregation_timecourse <- function(dist_df, run_params) {
     oxygen_pct = numeric(),
     selected_day = numeric(),
     mean_p_misseg = numeric(),
+    p_wgd_base = numeric(),
+    p_wgd_induced = numeric(),
+    p_wgd_effective = numeric(),
+    wgd_flux = numeric(),
     weighted_mean_N = numeric(),
     total_fraction = numeric(),
     stringsAsFactors = FALSE
@@ -35,6 +39,11 @@ ivt_sim_compute_missegregation_timecourse <- function(dist_df, run_params) {
     drop = FALSE
   ]
   if (!nrow(df)) return(empty)
+  rp <- o2sd_normalize_wgd(run_params)
+  df$pw <- .p_wgd_of_O2(df$oxygen_pct, rp, df$N)
+  df$divisions <- df$fraction * .lambda_eff_of_O2(
+    df$oxygen_pct, rp, df$N, O2_growth = !identical(rp$O2_growth, FALSE)
+  )
   df$p_misseg <- pmax(pmin(as.numeric(.pmisseg_of_O2(
     O2 = df$oxygen_pct,
     run_params = run_params,
@@ -58,6 +67,12 @@ ivt_sim_compute_missegregation_timecourse <- function(dist_df, run_params) {
     dplyr::summarise(
       mean_p_misseg = sum(.data$fraction * .data$p_misseg, na.rm = TRUE) /
         pmax(sum(.data$fraction, na.rm = TRUE), 1e-12),
+      p_wgd_base = rp$p_wgd_base,
+      p_wgd_effective = if (sum(.data$divisions) > 0) {
+        sum(.data$divisions * .data$pw) / sum(.data$divisions)
+      } else NA_real_,
+      p_wgd_induced = .data$p_wgd_effective - .data$p_wgd_base,
+      wgd_flux = sum(.data$divisions * .data$pw) / sum(.data$fraction),
       weighted_mean_N = sum(.data$fraction * .data$N, na.rm = TRUE) /
         pmax(sum(.data$fraction, na.rm = TRUE), 1e-12),
       total_fraction = sum(.data$fraction, na.rm = TRUE),

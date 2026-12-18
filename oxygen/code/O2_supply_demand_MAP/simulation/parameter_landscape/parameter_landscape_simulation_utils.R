@@ -78,6 +78,7 @@ read_best_params <- function(seed_dir) {
   if (!file.exists(path)) stop("Missing best_params.tsv: ", path, call. = FALSE)
   tab <- read_tsv(path)
   o2pl_require_columns(tab, c("parameter", "value"), path)
+  if (!"p_wgd_base" %in% tab$parameter) tab$parameter[tab$parameter == "p_wgd"] <- "p_wgd_base"
   stats::setNames(suppressWarnings(as.numeric(tab$value)), as.character(tab$parameter))
 }
 
@@ -86,6 +87,7 @@ invitro_parameter_transform_map <- o2sd_invitro_parameter_transform_map
 transform_param_slot <- function(value, transform, param_symbol, slot_label) {
   value <- suppressWarnings(as.numeric(value))
   if (!is.finite(value)) stop("Non-finite ", slot_label, " for parameter ", param_symbol, call. = FALSE)
+  if (identical(transform, "per_thousand")) return(1000 * value)
   if (identical(transform, "log10")) {
     if (value <= 0) stop(param_symbol, " ", slot_label, " must be > 0 for log10 transform.", call. = FALSE)
     return(log10(value))
@@ -98,6 +100,7 @@ convert_invitro_parameter_table <- function(tab, path) {
   estimate_col <- if ("use_invitro_fit" %in% names(tab)) "use_invitro_fit" else "estimate"
   if (!estimate_col %in% names(tab)) stop("Missing use_invitro_fit/estimate in ", path, call. = FALSE)
   tab$param_symbol <- trimws(as.character(tab$param_symbol))
+  if (!"p_wgd_base" %in% tab$param_symbol) tab$param_symbol[tab$param_symbol == "p_wgd"] <- "p_wgd_base"
   map <- invitro_parameter_transform_map()
   tab <- merge(map, tab, by = "param_symbol", all = FALSE, sort = FALSE)
   tab <- tab[match(map$param_symbol, tab$param_symbol, nomatch = 0L), , drop = FALSE]
@@ -183,10 +186,17 @@ build_de_initialpop <- function(np, lower, upper, init_use, mode = "uniform", un
   pop
 }
 
-inverse_transform_column <- function(param_name, x) if (startsWith(param_name, "log10_")) 10^as.numeric(x) else as.numeric(x)
+inverse_transform_column <- function(param_name, x) {
+  if (startsWith(param_name, "per_thousand_")) return(as.numeric(x) / 1000)
+  if (startsWith(param_name, "log10_")) return(10^as.numeric(x))
+  as.numeric(x)
+}
 
 initial_population_natural <- function(seed_dir, seed, metrics, best_names, dataset = "invivo") {
   param_table <- read_param_table(seed_dir, dataset)
+  if (!"p_wgd_base" %in% param_table$param_prototype) {
+    param_table$param_prototype[param_table$param_prototype == "p_wgd"] <- "p_wgd_base"
+  }
   opt <- param_table[param_table$estimate, , drop = FALSE]
   if (!nrow(opt)) stop("No estimated parameters for ", seed_dir, call. = FALSE)
   param_names <- as.character(opt$param_name)

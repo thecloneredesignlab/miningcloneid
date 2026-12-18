@@ -48,7 +48,7 @@ ivt_optimizer_spec <- function(cfg) {
   expected_fit_symbols <- c(
     "lam_max", "p_misseg", "k_o_mis",
     "buffer_smax", "buffer_beta", "buffer_n_exp",
-    "p_wgd", "alpha_o2", "gamma_growth", "mu_hp", "gamma_mu",
+    "p_wgd_base", "p_wgd", "k_o_wgd", "alpha_o2", "gamma_growth", "mu_hp", "gamma_mu",
     "O2_crit", "n_O", "p_mis_base", "sigma_growth", "sigma_kary",
     "init_mean_2N", "init_sd_2N", "init_mean_4N", "init_sd_4N"
   )
@@ -83,6 +83,12 @@ ivt_optimizer_spec <- function(cfg) {
     value
   }
 
+  # A linear coordinate in units of 0.001 includes the exact zero-increment model.
+  increment <- row_for("p_wgd")
+  if (!isTRUE(0 <= increment$lower_bound && increment$lower_bound <= increment$init_value &&
+              increment$init_value <= increment$upper_bound && increment$upper_bound <= 1)) {
+    stop("p_wgd requires 0 <= lower <= initial <= upper <= 1.")
+  }
   loss_param_name <- c("buffer_smax", "log10_buffer_beta", "log10_buffer_n_exp")
   loss_lower <- c(
     as.numeric(row_for("buffer_smax")$lower_bound[[1]]),
@@ -103,7 +109,8 @@ ivt_optimizer_spec <- function(cfg) {
   data.frame(
     param_name = c(
       "log10_lam_max", "log10_p_misseg",
-      "log10_k_o_mis", loss_param_name, "log10_p_wgd",
+      "log10_k_o_mis", loss_param_name, "log10_p_wgd_base",
+      "per_thousand_p_wgd", "log10_k_o_wgd",
       "log10_alpha_o2", "gamma_growth", "log10_mu_hp",
       "gamma_mu", "log10_O2_crit", "n_O", "log10_p_mis_base",
       "log10_sigma_growth", "log10_sigma_kary", "init_mean_2N", "log10_init_sd_2N",
@@ -114,7 +121,9 @@ ivt_optimizer_spec <- function(cfg) {
       log10(positive_bound("p_misseg", "lower")),
       log10(positive_bound("k_o_mis", "lower")),
       loss_lower,
-      log10(positive_bound("p_wgd", "lower")),
+      log10(positive_bound("p_wgd_base", "lower")),
+      1000 * increment$lower_bound,
+      log10(positive_bound("k_o_wgd", "lower")),
       log10(positive_bound("alpha_o2", "lower")),
       row_for("gamma_growth")$lower_bound[[1]],
       log10(positive_bound("mu_hp", "lower")),
@@ -134,7 +143,9 @@ ivt_optimizer_spec <- function(cfg) {
       log10(positive_bound("p_misseg", "upper")),
       log10(positive_bound("k_o_mis", "upper")),
       loss_upper,
-      log10(positive_bound("p_wgd", "upper")),
+      log10(positive_bound("p_wgd_base", "upper")),
+      1000 * increment$upper_bound,
+      log10(positive_bound("k_o_wgd", "upper")),
       log10(positive_bound("alpha_o2", "upper")),
       row_for("gamma_growth")$upper_bound[[1]],
       log10(positive_bound("mu_hp", "upper")),
@@ -154,7 +165,9 @@ ivt_optimizer_spec <- function(cfg) {
       log10(positive_bound("p_misseg", "init")),
       log10(positive_bound("k_o_mis", "init")),
       loss_init,
-      log10(positive_bound("p_wgd", "init")),
+      log10(positive_bound("p_wgd_base", "init")),
+      1000 * increment$init_value,
+      log10(positive_bound("k_o_wgd", "init")),
       log10(positive_bound("alpha_o2", "init")),
       row_for("gamma_growth")$init_value[[1]],
       log10(positive_bound("mu_hp", "init")),
@@ -206,7 +219,13 @@ ivt_run_params_to_optim_par <- function(run_params, cfg) {
   if ("log10_buffer_n_exp" %in% names(par_t)) {
     par_t[["log10_buffer_n_exp"]] <- log10(require_positive(run_params$buffer_n_exp, "buffer_n_exp"))
   }
-  par_t[["log10_p_wgd"]] <- log10(require_positive(run_params$p_wgd, "p_wgd"))
+  wgd <- o2sd_normalize_wgd(run_params)
+  par_t[["log10_p_wgd_base"]] <- log10(require_positive(wgd$p_wgd_base, "p_wgd_base"))
+  par_t[["per_thousand_p_wgd"]] <- 1000 * wgd$p_wgd
+  # Retain a valid optimizer coordinate for an inactive half-saturation scale.
+  if (isTRUE(is.finite(wgd$k_o_wgd) & wgd$k_o_wgd > 0)) {
+    par_t[["log10_k_o_wgd"]] <- log10(require_positive(wgd$k_o_wgd, "k_o_wgd"))
+  }
   par_t[["log10_alpha_o2"]] <- log10(require_positive(run_params$alpha_o2, "alpha_o2"))
   par_t[["gamma_growth"]] <- as.numeric(run_params$gamma_growth)
   par_t[["log10_mu_hp"]] <- log10(require_positive(run_params$mu_hp, "mu_hp"))
@@ -228,6 +247,10 @@ ivt_optim_par_to_run_params <- function(par_t, cfg) {
   spec <- ivt_optimizer_spec(cfg)
   spec_init <- setNames(as.numeric(spec$init), spec$param_name)
 
+  if ("log10_p_wgd" %in% names(par_t) && !"log10_p_wgd_base" %in% names(par_t)) {
+    names(par_t)[names(par_t) == "log10_p_wgd"] <- "log10_p_wgd_base"
+    par_t[["per_thousand_p_wgd"]] <- 0
+  }
   if (is.null(names(par_t))) {
     par_t <- as.numeric(par_t)
     if (length(par_t) != nrow(spec)) {
@@ -253,7 +276,9 @@ ivt_optim_par_to_run_params <- function(par_t, cfg) {
   if ("buffer_smax" %in% names(par_t)) run_params$buffer_smax <- par_t[["buffer_smax"]]
   if ("log10_buffer_beta" %in% names(par_t)) run_params$buffer_beta <- 10^par_t[["log10_buffer_beta"]]
   if ("log10_buffer_n_exp" %in% names(par_t)) run_params$buffer_n_exp <- 10^par_t[["log10_buffer_n_exp"]]
-  run_params$p_wgd <- 10^par_t[["log10_p_wgd"]]
+  run_params$p_wgd_base <- 10^par_t[["log10_p_wgd_base"]]
+  run_params$p_wgd <- par_t[["per_thousand_p_wgd"]] / 1000
+  run_params$k_o_wgd <- 10^par_t[["log10_k_o_wgd"]]
   run_params$alpha_o2 <- 10^par_t[["log10_alpha_o2"]]
   run_params$gamma_growth <- par_t[["gamma_growth"]]
   run_params$mu_hp <- 10^par_t[["log10_mu_hp"]]

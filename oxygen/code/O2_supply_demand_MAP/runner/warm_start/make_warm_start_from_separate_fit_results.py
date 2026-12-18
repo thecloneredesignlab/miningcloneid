@@ -48,7 +48,7 @@ TRANSFORMED_NAMES = {
     "buffer_smax": "buffer_smax",
     "buffer_beta": "log10_buffer_beta",
     "buffer_n_exp": "log10_buffer_n_exp",
-    "p_wgd": "log10_p_wgd",
+    "p_wgd_base": "log10_p_wgd_base",
     "o2_S0": "log10_o2_S0",
     "kappa_O": "log10_kappa_O",
     "eta_o2": "log10_eta_o2",
@@ -71,7 +71,7 @@ TRANSFORMS = {
     "buffer_smax": "identity",
     "buffer_beta": "log10",
     "buffer_n_exp": "log10",
-    "p_wgd": "log10",
+    "p_wgd_base": "log10",
     "o2_S0": "log10",
     "kappa_O": "log10",
     "eta_o2": "log10",
@@ -100,7 +100,7 @@ WARM_START_ROWS = [
     ("buffer_smax", "soft_coupled_center"),
     ("gamma_mu", "non_soft_shared_or_invivo"),
     ("gamma_growth", "soft_coupled_center"),
-    ("p_wgd", "non_soft_shared_or_invivo"),
+    ("p_wgd_base", "soft_coupled_center"),
 ]
 
 EXTRA_INVIVO_INIT_PARAMS = [
@@ -151,6 +151,8 @@ def as_float(x: object) -> float:
 
 def read_params(seed_dir: Path) -> dict[str, float]:
     raw = read_key_value_tsv(seed_dir / "best_params.tsv", "parameter", "value")
+    if "p_wgd_base" not in raw and "p_wgd" in raw:
+        raw["p_wgd_base"] = raw.pop("p_wgd")
     return {key: as_float(value) for key, value in raw.items()}
 
 
@@ -385,6 +387,7 @@ def invivo_extra_init_rows(
 def build_joint_init_values(
     warm_rows: list[dict[str, float | str | int]],
     invivo_params_list: list[dict[str, float]],
+    invitro_params_list: list[dict[str, float]],
     *,
     version: str,
     source_seed: int | str,
@@ -438,6 +441,18 @@ def build_joint_init_values(
             context_seed_cols=context_seed_cols,
         )
     )
+    for key, name, transform in (
+        ("p_wgd", "ivt__per_thousand_p_wgd", "per_thousand"),
+        ("k_o_wgd", "ivt__log10_k_o_wgd", "log10"),
+    ):
+        vals = [p[key] for p in invitro_params_list
+                if key in p and (key == "p_wgd" or p.get("p_wgd", 0) > 0)]
+        if vals:
+            out.append({
+                **out[0], "joint_init_name": name,
+                "init_value": numeric_mean([1000 * v if key == "p_wgd" else math.log10(v) for v in vals]),
+                "source_role": "non_soft_invitro_only", "parameter": key, "transform": transform,
+            })
     return out
 
 
@@ -559,6 +574,7 @@ def main() -> None:
     best_invivo_init = build_joint_init_values(
         best_invivo_warm,
         [invivo_params[best_invivo_seed]],
+        [invitro_params[best_invivo_seed]],
         version="best_invivo_seed",
         source_seed=best_invivo_seed,
         n_seed_pairs=1,
@@ -574,6 +590,7 @@ def main() -> None:
     best_invitro_init = build_joint_init_values(
         best_invitro_warm,
         [invivo_params[best_invitro_seed]],
+        [invitro_params[best_invitro_seed]],
         version="best_invitro_seed",
         source_seed=best_invitro_seed,
         n_seed_pairs=1,
@@ -589,6 +606,7 @@ def main() -> None:
     best_each_init = build_joint_init_values(
         best_each_warm,
         [invivo_params[best_invivo_seed]],
+        [invitro_params[best_invitro_seed]],
         version="best_each_seed",
         source_seed=f"invivo{best_invivo_seed}_invitro{best_invitro_seed}",
         n_seed_pairs=2,
@@ -599,6 +617,7 @@ def main() -> None:
     paired_mean_init = build_joint_init_values(
         paired_mean_warm,
         [invivo_params[seed] for seed in common_seeds],
+        [invitro_params[seed] for seed in common_seeds],
         version="paired_seed_mean",
         source_seed="",
         n_seed_pairs=len(common_seeds),

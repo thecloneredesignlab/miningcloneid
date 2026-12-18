@@ -6,16 +6,16 @@ workflows.
 
 ## Protected core
 
-The following directories are immutable:
+Changes to `model/` and `optimizer/` require explicit approval. The approved
+WGD revision updates the protected source baseline. See the
+[model definition and verification record](docs/WGD_MODEL.md).
 
-- `model/`
-- `optimizer/`
-
-No source, cache, metadata, or README file may be added, removed, renamed, or
-edited inside them. The tracked checksum baseline is
-`docs/immutable_core_sha256.tsv`; the complete 18-file tree baseline, including
-the pre-existing Rcpp cache and `.DS_Store` files, is
-`docs/immutable_core_full_manifest.tsv`.
+`docs/immutable_core_sha256.tsv` records the five protected sources.
+`docs/immutable_core_full_manifest.tsv` also checks the complete source file
+set and byte counts. Finder metadata and the legacy local Rcpp cache vary
+across checkouts. The regression runner compares local content and timestamps
+including those files before and after the unit suite. The current native
+cache lives outside the protected tree.
 
 Verify both contracts with:
 

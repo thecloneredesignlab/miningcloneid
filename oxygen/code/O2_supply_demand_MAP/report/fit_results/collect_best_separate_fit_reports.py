@@ -35,7 +35,8 @@ LOG10_PARAMS = {
     "k_o_mis",
     "buffer_beta",
     "buffer_n_exp",
-    "p_wgd",
+    "p_wgd_base",
+    "k_o_wgd",
     "o2_S0",
     "kappa_O",
     "eta_o2",
@@ -165,6 +166,12 @@ def collect_results(parent: Path, mode: str) -> list[dict[str, object]]:
 
         metrics = read_metric_table(summary_path)
         params = read_best_params(params_path)
+        if "p_wgd_base" not in params and "p_wgd" in params:
+            params["p_wgd_base"] = params.pop("p_wgd")
+        if mode == "invivo":
+            params.pop("p_wgd", None)
+        if not params.get("p_wgd", 0):
+            params.pop("k_o_wgd", None)
         objective = math.nan
         objective_metric = ""
         for key in fallback_keys:

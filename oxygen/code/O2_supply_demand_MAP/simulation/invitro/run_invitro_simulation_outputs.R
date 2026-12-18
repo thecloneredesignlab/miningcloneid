@@ -48,8 +48,7 @@ main <- function(argv = o2sd_parse_args(commandArgs(trailingOnly = TRUE))) {
   fit_result_path <- argv$fit_result %||% file.path(fit_dir, "fit_result.rds")
   if (!file.exists(fit_result_path)) stop("Missing fit_result.rds: ", fit_result_path)
   fit_result_path <- normalizePath(fit_result_path, mustWork = TRUE)
-  best_params_path <- argv$best_params %||% file.path(fit_dir, "best_params.tsv")
-  if (!file.exists(best_params_path)) best_params_path <- NULL
+  best_params_path <- argv$best_params
 
   fit_result <- readRDS(fit_result_path)
   payload <- ivt_sim_extract_payload(

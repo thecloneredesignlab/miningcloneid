@@ -264,6 +264,7 @@ o2sd_get_script_dir <- function(default = getwd()) {
 o2sd_parameter_natural_name <- function(x) {
   out <- trimws(as.character(x))
   out <- sub("^ivt__", "", out)
+  out <- sub("^per_thousand_", "", out)
   out <- sub("^log10_", "", out)
   out <- sub("^logit01_", "", out)
   out <- sub("^logit_", "", out)

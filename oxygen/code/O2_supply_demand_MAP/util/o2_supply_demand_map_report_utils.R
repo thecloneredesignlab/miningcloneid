@@ -62,8 +62,8 @@ o2sd_report_format_numeric_like <- function(x) {
 
   out_num <- as.character(num[keep])
   int_like <- abs(num[keep] - round(num[keep])) < 1e-9
-  decimal_text <- formatC(num[keep], format = "f", digits = 3)
-  sci_nonzero <- !int_like & num[keep] != 0 & grepl("\\.000$", decimal_text)
+  sci_nonzero <- num[keep] != 0 & abs(num[keep]) < 0.01
+  int_like <- int_like & !sci_nonzero
   decimal <- !int_like & !sci_nonzero
 
   out_num[int_like] <- format(round(num[keep][int_like]), scientific = FALSE, trim = TRUE, digits = 15)
@@ -78,6 +78,7 @@ o2sd_report_format_numeric_like <- function(x) {
 o2sd_report_transformed_param_to_natural <- function(x) {
   x <- as.character(x)
   x <- sub("^ivt__", "", x)
+  x <- sub("^per_thousand_", "", x)
   x <- sub("^log10_", "", x)
   x <- sub("^logit_", "", x)
   x

@@ -51,9 +51,10 @@ read_run_params <- function(fit_dir, cfg = NULL) {
     stop("best_params.tsv must contain columns: parameter, value")
   }
   vals <- setNames(as.numeric(tab$value), as.character(tab$parameter))
+  if (!"p_wgd_base" %in% names(vals)) names(vals)[names(vals) == "p_wgd"] <- "p_wgd_base"
   needed <- c(
     "lam_max", "p_misseg", "k_o_mis",
-    "gamma_loss", "p_wgd",
+    "gamma_loss", "p_wgd_base",
     "o2_S0", "kappa_O", "eta_o2",
     "alpha_o2", "gamma_growth",
     "mu_hp", "gamma_mu", "O2_crit", "n_O", "k_clear"
@@ -261,7 +262,7 @@ simulate_state_at_treatment_day <- function(run_params, cfg, harvest_row, min_co
     p_mis_base = as.numeric(.first_non_null_local(run_params$p_mis_base, cfg$p_mis_base, cfg$p_mis_base_init, 1e-5)),
     p_misseg = as.numeric(.first_non_null_local(run_params$p_misseg, 0.0)),
     k_o_mis = as.numeric(.first_non_null_local(run_params$k_o_mis, 50.0)),
-    p_wgd = as.numeric(.first_non_null_local(run_params$p_wgd, 0.0)),
+    p_wgd_base = run_params$p_wgd_base, p_wgd = 0,
     boundary = as.character(.first_non_null_local(run_params$boundary, "drop")),
     eps_tail = as.numeric(1e-8),
     buffer_smax = as.numeric(.first_non_null_local(run_params$buffer_smax, cfg$buffer_smax_init, 1.0)),

@@ -206,6 +206,15 @@ main <- function(argv = parse_args(commandArgs(trailingOnly = TRUE))) {
     file.path(log_dir, "immutable_pre_unit.log")
   )
 
+  # Compare the exact local tree, including ignored files and metadata, within a run.
+  snapshot_core <- function() {
+    paths <- sort(list.files(file.path(workflow_root, c("model", "optimizer")),
+                             recursive = TRUE, full.names = TRUE, all.files = TRUE, no.. = TRUE))
+    info <- file.info(paths)
+    data.frame(path = paths, size = info$size, mtime = as.numeric(info$mtime),
+               digest = unname(tools::md5sum(paths)))
+  }
+  before_tests <- snapshot_core()
   if (!as_bool(argv$skip_unit, FALSE)) {
     run_command(
       "full unit regression",
@@ -224,6 +233,7 @@ main <- function(argv = parse_args(commandArgs(trailingOnly = TRUE))) {
     c(immutable_script, "--full"),
     file.path(log_dir, "immutable_post_unit.log")
   )
+  if (!identical(before_tests, snapshot_core())) stop("Local core tree changed during regression.")
   run_command(
     "git whitespace check",
     "git",

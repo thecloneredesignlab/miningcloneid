@@ -72,7 +72,7 @@ source(file.path(.ALIGN_WORKFLOW_ROOT, "util", "o2_supply_demand_map_common_sema
     "p_wgd", "boundary", "eps_tail",
     "buffer_smax", "buffer_beta", "buffer_n_exp", "N_unit",
     "beta_size", "O2_growth", "alpha_o2", "gamma_growth",
-    "mu_hp", "gamma_mu", "n_O", "ploidy_O2_death"
+    "mu_hp", "gamma_mu", "n_O", "ploidy_O2_death", "p_wgd_base", "k_o_wgd"
   )
 
 # -----------------------------------------------------------------------------
@@ -185,7 +185,7 @@ source(file.path(.ALIGN_WORKFLOW_ROOT, "util", "o2_supply_demand_map_common_sema
 
     check_wrapper_formals(
       "cpp_o2simps_build_G_for_o2_triplet",
-      must_have = c("O2_crit", "p_wgd", "O2_growth", "n_O", "ploidy_O2_death"),
+      must_have = c("O2_crit", "p_wgd", "p_wgd_base", "k_o_wgd", "O2_growth", "n_O", "ploidy_O2_death"),
       must_absent = c("o2_ref_pct"),
       exact_formals = expected_build_g_formals
     )
@@ -263,7 +263,7 @@ source(file.path(.ALIGN_WORKFLOW_ROOT, "util", "o2_supply_demand_map_common_sema
       stop("Cannot find required C++ backend file: ", cpp_path)
     }
 
-    cache_root <- file.path(.ALIGN_MODEL_DIR, ".rcpp_cache_o2_supply_demand_map")
+    cache_root <- file.path(.ALIGN_WORKFLOW_ROOT, ".rcpp_cache_o2_supply_demand_map", "wgd_v2")
     cache_dir <- file.path(cache_root, "shared")
     dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
     rebuild_cpp <- tolower(trimws(Sys.getenv("MININGCLONEID_RCPP_REBUILD", unset = "FALSE"))) %in% c("1", "true", "t", "yes", "y")
@@ -834,22 +834,15 @@ growth_lambda <- function(O2, N, lam_max) {
 }
 
 # -----------------------------------------------------------------------------
-# Function: .p_wgd_of_O2
-# Purpose: Return the constant per-division WGD probability under the main model.
-# Parameters:
-#   - O2: Oxygen level used only to match diagnostic vector lengths.
-#   - run_params: Model parameters on natural scale used by simulation and loss evaluation.
-# Returns:
-#   Numeric vector used by downstream diagnostics and plotting helpers.
-# -----------------------------------------------------------------------------
-.p_wgd_of_O2 <- function(O2, run_params) {
-  O2_use <- .assert_o2_pct(O2, label = "O2")
-  p_wgd_use <- as.numeric(.first_non_null(run_params$p_wgd, 0.0))
-  if (!is.finite(p_wgd_use) || p_wgd_use < 0) p_wgd_use <- 0.0
-  rep(.clip01(p_wgd_use), length(O2_use))
+# Effective per-division probability for each maternal chromosome count.
+.p_wgd_of_O2 <- function(O2, run_params, N = 44, O2_crit = NULL) {
+  rp <- o2sd_normalize_wgd(run_params)
+  O2 <- .assert_o2_pct(O2, label = "O2")
+  if (rp$p_wgd == 0) return(rep(rp$p_wgd_base, max(length(O2), length(N))))
+  mu <- .mu_eff_of_O2(O2, rp, N, O2_crit)
+  .clip01(rp$p_wgd_base + rp$p_wgd * (mu / (mu + rp$k_o_wgd)))
 }
 
-# Intrinsic-buffer delta weight formula (aligned with asymmetric_intrinsic_buffer).
 # -----------------------------------------------------------------------------
 # Function: .pr_delta_vec
 # Purpose: Compute missegregation delta-kernel probabilities over ploidy shifts.
@@ -1062,6 +1055,7 @@ run_all_sims <- function(run_params) {
   if (!is.finite(n_O_use) || n_O_use < 0) stop("run_params$n_O must be finite and >= 0.")
   if (!is.finite(o2_Nref_use) || o2_Nref_use <= 0) o2_Nref_use <- 1e6
 
+  run_params <- o2sd_normalize_wgd(run_params)
   G_cache <- new.env(parent = emptyenv())
   build_G_for_resources <- function(O2) {
     O2_use <- .assert_o2_pct(as.numeric(O2), label = "O2")
@@ -1078,7 +1072,9 @@ run_all_sims <- function(run_params) {
         p_mis_base = as.numeric(.first_non_null(run_params$p_mis_base, 1e-5)),
         p_misseg = as.numeric(.first_non_null(run_params$p_misseg, 0.0)),
         k_o_mis = as.numeric(.first_non_null(run_params$k_o_mis, 50.0)),
-        p_wgd = as.numeric(.first_non_null(run_params$p_wgd, 0.0)),
+        p_wgd_base = run_params$p_wgd_base,
+        p_wgd = run_params$p_wgd,
+        k_o_wgd = .first_non_null(run_params$k_o_wgd, 0),
         boundary = as.character(boundary_mode),
         eps_tail = as.numeric(1e-8),
         buffer_smax = as.numeric(buffer_smax),

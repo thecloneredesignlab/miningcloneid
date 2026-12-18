@@ -44,7 +44,7 @@ function(run_params, cfg) {
         stop("run_params$n_O must be finite and >= 0.")
     mu_hp_use <- pmax(as.numeric(.first_non_null_local(run_params$mu_hp, cfg$mu_hp_init, 0.001)), 0)
     boundary_mode_use <- as.character(.first_non_null_local(run_params$boundary, "drop"))
-    p_wgd_use <- as.numeric(.first_non_null_local(run_params$p_wgd, 0))
+    p_wgd_use <- as.numeric(.first_non_null_local(run_params$p_wgd_base, run_params[["p_wgd"]], 0))
     if (!is.finite(p_wgd_use))
         p_wgd_use <- 0
     buffer_smax_use <- as.numeric(.first_non_null_local(run_params$buffer_smax, cfg$buffer_smax_init, 1))
@@ -67,7 +67,7 @@ function(run_params, cfg) {
                 N0max = as.integer(cfg$N_MAX), N1min = as.integer(cfg$N_MIN), N1max = as.integer(cfg$N_MAX), lam_max = as.numeric(run_params$lam_max),
                 p_mis_base = as.numeric(.first_non_null_local(run_params$p_mis_base, cfg$p_mis_base, cfg$p_mis_base_init,
                   1e-05)), p_misseg = as.numeric(.first_non_null_local(run_params$p_misseg, 0)), k_o_mis = as.numeric(.first_non_null_local(run_params$k_o_mis,
-                  50)), p_wgd = as.numeric(p_wgd_use), boundary = as.character(boundary_mode_use), eps_tail = 1e-08, buffer_smax = as.numeric(buffer_smax_use),
+                  50)), p_wgd_base = as.numeric(p_wgd_use), p_wgd = 0, boundary = as.character(boundary_mode_use), eps_tail = 1e-08, buffer_smax = as.numeric(buffer_smax_use),
                 buffer_beta = as.numeric(buffer_beta_use), buffer_n_exp = as.numeric(buffer_n_exp_use), N_unit = as.integer(cfg$N_UNIT),
                 beta_size = 0, O2_growth = isTRUE(o2_growth_use), alpha_o2 = as.numeric(.first_non_null_local(run_params$alpha_o2,
                   cfg$alpha_o2_init, 0.5)), gamma_growth = as.numeric(.first_non_null_local(run_params$gamma_growth, cfg$gamma_growth_init,
@@ -111,7 +111,8 @@ function(run_params, cfg) {
                 for (nm in curve_cols) values[[nm]][row_idx[valid]] <- curves[[nm]][state_idx[valid]]
             }
         }
-        data.frame(O2 = O2_vec, N = N_vec, proliferation_rate = pmax(proliferation_rate, 0), death_rate = pmax(death_rate,
+        data.frame(O2 = O2_vec, N = N_vec, p_wgd_base = p_wgd_use, p_wgd_induced = 0,
+            p_wgd_effective = p_wgd_use, wgd_flux = proliferation_rate * p_wgd_use, proliferation_rate = pmax(proliferation_rate, 0), death_rate = pmax(death_rate,
             0), buffer_death_rate = pmax(values$dead_buffer_rate, 0), buffer_death_per_division = pmax(values$dead_buffer_rate,
             0)/pmax(proliferation_rate, 1e-12), misseg_nonviable_rate = pmax(values$misseg_nonviable_rate, 0), boundary_dropped_rate = pmax(values$boundary_dropped_rate,
             0), misseg_nonviable_division_prob = pmax(pmin(values$misseg_nonviable_division_prob, 1), 0), misseg_nonviable_daughters_per_division = pmax(pmin(values$misseg_nonviable_daughters_per_division,
@@ -128,7 +129,10 @@ function(run_params, cfg) {
                 prefix$ploidy_multiple <- refs$ploidy_multiple[[i]]
                 prefix$N_ref <- N_ref
             }
-            suffix <- data.frame(ms_rate = pmax(ms_rate, 0), proliferation_rate = rate_df$proliferation_rate, death_rate = rate_df$death_rate,
+            suffix <- data.frame(ms_rate = pmax(ms_rate, 0),
+                p_wgd_base = rate_df$p_wgd_base, p_wgd_induced = rate_df$p_wgd_induced,
+                p_wgd_effective = rate_df$p_wgd_effective, wgd_flux = rate_df$wgd_flux,
+                proliferation_rate = rate_df$proliferation_rate, death_rate = rate_df$death_rate,
                 buffer_death_rate = rate_df$buffer_death_rate, buffer_death_per_division = rate_df$buffer_death_per_division,
                 misseg_nonviable_rate = rate_df$misseg_nonviable_rate, boundary_dropped_rate = rate_df$boundary_dropped_rate,
                 misseg_nonviable_division_prob = rate_df$misseg_nonviable_division_prob, misseg_nonviable_daughters_per_division = rate_df$misseg_nonviable_daughters_per_division,
@@ -159,6 +163,8 @@ function(run_params, cfg) {
         else as.numeric(state_grid_dense), N = N_grid, endpoint_value = if (identical(start_with_mode, "chr_number"))
             as.numeric(N_grid)
         else as.numeric(state_grid_dense), proliferation_rate = rate_df$proliferation_rate, death_rate = rate_df$death_rate,
+            p_wgd_base = rate_df$p_wgd_base, p_wgd_induced = rate_df$p_wgd_induced,
+            p_wgd_effective = rate_df$p_wgd_effective, wgd_flux = rate_df$wgd_flux,
             net_growth_rate = rate_df$net_growth_rate, row.names = NULL)
     }))
     list(functional_curve_oxygen = o2_curve, functional_curve_oxygen_multi_ploidy = o2_curve_multi, functional_curve_ploidy = viability_curve,

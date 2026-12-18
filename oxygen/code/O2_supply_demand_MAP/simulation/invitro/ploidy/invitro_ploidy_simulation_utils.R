@@ -91,6 +91,10 @@ ivt_sim_compute_ploidy_response_tables <- function(run_params, cfg, context = NU
       },
       proliferation_rate = rates$proliferation_rate,
       death_rate = rates$death_rate,
+      p_wgd_base = rates$p_wgd_base,
+      p_wgd_induced = rates$p_wgd_induced,
+      p_wgd_effective = rates$p_wgd_effective,
+      wgd_flux = rates$wgd_flux,
       net_growth_rate = rates$net_growth_rate,
       stringsAsFactors = FALSE
     )

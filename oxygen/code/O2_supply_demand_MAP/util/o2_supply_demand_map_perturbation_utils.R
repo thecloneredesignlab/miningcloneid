@@ -144,6 +144,8 @@ read_run_params <- function(fit_dir, cfg) {
     stop("Non-finite values were found in ", path)
   }
   rp <- as.list(setNames(vals, as.character(tab$parameter)))
+  if (is.null(rp$p_wgd_base)) rp$p_wgd_base <- rp[["p_wgd"]]
+  rp$p_wgd <- 0
   rp$boundary <- "drop"
   rp
 }
@@ -261,7 +263,7 @@ simulate_cpp_trajectory <- function(init_state,
     p_mis_base = as.numeric(.first_non_null_local(run_params$p_mis_base, cfg$p_mis_base, 1e-5)),
     p_misseg = as.numeric(.first_non_null_local(run_params$p_misseg, 0.0)),
     k_o_mis = as.numeric(.first_non_null_local(run_params$k_o_mis, 50.0)),
-    p_wgd = as.numeric(.first_non_null_local(run_params$p_wgd, 0.0)),
+    p_wgd_base = run_params$p_wgd_base, p_wgd = 0,
     boundary = as.character(.first_non_null_local(run_params$boundary, "drop")),
     eps_tail = 1e-8,
     buffer_smax = as.numeric(.first_non_null_local(run_params$buffer_smax, cfg$buffer_smax_init, 0.8)),
@@ -307,7 +309,7 @@ simulate_cpp_trajectory <- function(init_state,
     day = day,
     step = as.integer(keep_steps),
     p_mis_base = as.numeric(.first_non_null_local(run_params$p_mis_base, cfg$p_mis_base, 1e-5)),
-    p_wgd = as.numeric(.first_non_null_local(run_params$p_wgd, 0.0)),
+    p_wgd_base = run_params$p_wgd_base, p_wgd = 0,
     o2_S0 = as.numeric(o2_S0_use),
     pred_burden_cells = as.numeric(.first_non_null_local(sim_cpp$Ntot_total_obs, sim_cpp$Ntot_obs)),
     pred_burden_live_cells = as.numeric(.first_non_null_local(sim_cpp$Ntot_live_obs, sim_cpp$Ntot_obs)),
@@ -478,7 +480,7 @@ run_static_scenario <- function(run_params,
   design_row$status <- "simulated"
   rp <- run_params
   rp$o2_S0 <- as.numeric(design_row$o2_S0)
-  rp$p_wgd <- as.numeric(design_row$p_wgd)
+  rp$p_wgd_base <- as.numeric(design_row$p_wgd)
   rp$p_mis_base <- as.numeric(design_row$p_mis_base_pre)
   sim <- simulate_cpp_trajectory(
     init_state = init_state,
@@ -502,7 +504,7 @@ run_triggered_pmiss_scenario <- function(run_params,
                                          design_row) {
   rp_pre <- run_params
   rp_pre$p_mis_base <- as.numeric(design_row$p_mis_base_pre)
-  rp_pre$p_wgd <- as.numeric(design_row$p_wgd)
+  rp_pre$p_wgd_base <- as.numeric(design_row$p_wgd)
   rp_pre$o2_S0 <- as.numeric(design_row$o2_S0)
 
   pre <- simulate_cpp_trajectory(
@@ -575,7 +577,7 @@ build_design_rows <- function(run_params,
                               initial_burden_cells) {
   baseline_o2 <- as.numeric(run_params$o2_S0)
   baseline_pmiss <- as.numeric(run_params$p_mis_base)
-  baseline_pwgd <- as.numeric(run_params$p_wgd)
+  baseline_pwgd <- as.numeric(run_params$p_wgd_base)
 
   o2_design <- expand.grid(
     initial_burden_cells = initial_burden_values,
@@ -604,7 +606,7 @@ build_design_rows <- function(run_params,
     mutate(
       experiment = "p_wgd_sweep",
       scenario_id = safe_id("pwgd", "init", num_tag(initial_burden_cells), "pwgd", num_tag(p_wgd)),
-      varied_parameter = "p_wgd",
+      varied_parameter = "p_wgd_base",
       varied_value = as.numeric(p_wgd),
       trigger_burden_cells = NA_real_,
       o2_S0 = baseline_o2,

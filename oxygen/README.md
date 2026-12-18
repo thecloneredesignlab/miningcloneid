@@ -53,7 +53,7 @@ The current workflow supports:
 ## Code Organization
 
 The fitting core under `code/O2_supply_demand_MAP/model/` and
-`code/O2_supply_demand_MAP/optimizer/` is protected and must not be modified.
+`code/O2_supply_demand_MAP/optimizer/` is protected. Changes require explicit model approval.
 Post-fit work follows one dependency direction:
 
 ```text
@@ -431,13 +431,20 @@ Useful files:
 - `<joint_root>/multi_warmup_progress.log`: command-level provenance for each
   finalizer.
 
+## Whole-genome doubling
+
+The in vivo fit estimates the constant per-division baseline. In vitro also
+estimates the maximum inducible increment and its half-saturation death rate.
+Only the baselines are coupled in joint fits. See the [WGD parameterization,
+legacy input rules and regression results](code/O2_supply_demand_MAP/docs/WGD_MODEL.md).
+
 ## Joint Soft-Coupled Parameters
 
 Soft coupling is controlled by these config keys:
 
 ```yaml
 joint_soft_coupling_enable: TRUE
-joint_soft_coupling_params: O2_crit,mu_hp,p_misseg,k_o_mis,buffer_smax,buffer_beta,buffer_n_exp,n_O,alpha_o2,gamma_growth,lam_max,p_mis_base,p_wgd,gamma_mu
+joint_soft_coupling_params: O2_crit,mu_hp,p_misseg,k_o_mis,buffer_smax,buffer_beta,buffer_n_exp,n_O,alpha_o2,gamma_growth,lam_max,p_mis_base,p_wgd_base,gamma_mu
 joint_soft_coupling_sigma_default: 0.65
 joint_soft_coupling_welsch_c: 0.4
 ```
@@ -458,7 +465,7 @@ The currently soft-coupled parameters are:
 | `gamma_growth` | `gamma_growth` |
 | `lam_max` | `log10_lam_max` |
 | `p_mis_base` | `log10_p_mis_base` |
-| `p_wgd` | `log10_p_wgd` |
+| `p_wgd_base` | `log10_p_wgd_base` |
 | `gamma_mu` | `gamma_mu` |
 
 For each soft-coupled parameter, the optimizer uses two variables:

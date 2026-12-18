@@ -377,7 +377,7 @@ testthat::test_that("in-vitro defaults and canonical paths preserve stage-0 beha
     o2_crit_init = 1,
     n_O_init = 1,
     k_clear_init = 0.001,
-    p_wgd_init = 1e-04,
+    p_wgd_base_init = 1e-04,
     harvest_init_multiplier = FALSE,
     use_necrosis_loss = FALSE,
     sigma_necrosis_logit = 0.75,
@@ -521,7 +521,9 @@ testthat::test_that("optimizer parameters preserve stage-0 values and round-trip
     buffer_smax = 0.8,
     log10_buffer_beta = 0,
     log10_buffer_n_exp = 0,
-    log10_p_wgd = -5,
+    log10_p_wgd_base = -5,
+    per_thousand_p_wgd = 0.1,
+    log10_k_o_wgd = -3,
     log10_alpha_o2 = -0.301029995663981,
     gamma_growth = 1.5,
     log10_mu_hp = -2.30102999566398,
@@ -551,7 +553,7 @@ testthat::test_that("optimizer parameters preserve stage-0 values and round-trip
   restored <- env$ivt_optim_par_to_run_params(optim_par, cfg)
   natural_names <- c(
     "lam_max", "p_misseg", "k_o_mis", "buffer_smax", "buffer_beta",
-    "buffer_n_exp", "p_wgd", "alpha_o2", "gamma_growth", "mu_hp",
+    "buffer_n_exp", "p_wgd_base", "p_wgd", "k_o_wgd", "alpha_o2", "gamma_growth", "mu_hp",
     "gamma_mu", "O2_crit", "n_O", "p_mis_base", "sigma_growth",
     "sigma_kary", "init_mean_2N", "init_sd_2N", "init_mean_4N",
     "init_sd_4N"
@@ -630,6 +632,8 @@ testthat::test_that("seed10 objective and all exported tables match the fixed-v2
     o2_min = 0,
     o2_Nref = 1e+06
   )
+  # The archived seed stored only the constant per-division probability.
+  run_params$p_wgd_base <- run_params$k_o_wgd <- NULL
   for (nm in names(seed10_best)) {
     run_params[[nm]] <- unname(seed10_best[[nm]])
   }
@@ -739,4 +743,22 @@ testthat::test_that("seed10 objective and all exported tables match the fixed-v2
   actual_md5 <- unname(tools::md5sum(output_paths))
   names(actual_md5) <- names(output_paths)
   testthat::expect_identical(actual_md5, expected_md5)
+})
+
+testthat::test_that("in vitro WGD preserves exact zero and maps old log10 values to baseline", {
+  env <- .load_canonical_invitro_api(include_plots = FALSE)
+  root <- normalizePath(.invitro_migration_paths()$oxygen_root, mustWork = TRUE)
+  cfg <- env$ivt_build_default_cfg(repo_root = root)
+  cfg$parameter_table <- env$ivt_parameter_table_path(root)
+  rp <- env$ivt_optim_par_to_run_params(c(log10_p_wgd = -4), cfg)
+  testthat::expect_identical(rp$p_wgd, 0)
+  testthat::expect_equal(rp$p_wgd_base, 1e-4)
+  rp$k_o_wgd <- 0
+  theta <- env$ivt_run_params_to_optim_par(rp, cfg)
+  testthat::expect_identical(theta[["per_thousand_p_wgd"]], 0)
+  testthat::expect_true(is.finite(theta[["log10_k_o_wgd"]]))
+  theta[["per_thousand_p_wgd"]] <- 1
+  rp <- env$ivt_optim_par_to_run_params(theta, cfg)
+  testthat::expect_equal(rp$p_wgd, 1e-3)
+  testthat::expect_equal(rp$p_wgd_base, 1e-4)
 })

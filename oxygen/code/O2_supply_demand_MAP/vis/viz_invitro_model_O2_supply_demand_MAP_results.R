@@ -1704,6 +1704,8 @@ plot_distribution_heatmap <- function(dist_df, out_dir) {
 }
 
 plot_invitro_missegregation_from_table <- function(timecourse_df, out_dir) {
+  wgd <- ivt_plot_missegregation_probability_timecourse(timecourse_df, wgd = TRUE)
+  if (!is.null(wgd)) save_plot_pair(wgd, out_dir, "invitro_wgd_over_passage", width = 11, height = 6.6)
   plot <- ivt_plot_missegregation_probability_timecourse(timecourse_df)
   if (is.null(plot)) return(invisible(FALSE))
   save_plot_pair(
@@ -1785,6 +1787,8 @@ plot_invitro_functional_response_from_tables <- function(o2_curve_df,
                                                            viability_df,
                                                            ploidy_o2_df,
                                                            out_dir) {
+  wgd <- ivt_plot_wgd_response(o2_curve_df, ploidy_o2_df)
+  if (!is.null(wgd)) save_plot_pair(wgd, out_dir, "invitro_wgd_response", width = 12, height = 8)
   plot <- ivt_plot_functional_response_diagnostics(
     o2_curve_df,
     viability_df,

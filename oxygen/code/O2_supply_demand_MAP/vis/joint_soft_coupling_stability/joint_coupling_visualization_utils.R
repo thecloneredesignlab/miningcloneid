@@ -38,7 +38,7 @@ o2jcv_category_colors <- function() {
 o2jcv_parameter_levels <- function() {
   c(
     "O2_crit", "n_O", "alpha_o2", "gamma_growth", "lam_max", "mu_hp",
-    "gamma_mu", "p_mis_base", "p_misseg", "k_o_mis", "p_wgd",
+    "gamma_mu", "p_mis_base", "p_misseg", "k_o_mis", "p_wgd_base",
     "buffer_smax", "buffer_beta", "buffer_n_exp"
   )
 }

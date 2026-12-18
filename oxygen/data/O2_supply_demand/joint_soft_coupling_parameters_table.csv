@@ -1,10 +1,8 @@
 param_name,value,scale
 log10_O2_crit,-0.35178994,log10
 delta__log10_O2_crit,-1.29642013,log10
-log10_alpha_o2,-0.30103000,log10
+log10_alpha_o2,-0.3010299956639812,log10
 gamma_growth,1.59129264,identity
-log10_mu_hp,-2.97820586,log10
-delta__log10_mu_hp,0.50105216,log10
 log10_p_misseg,-1.19221628,log10
 delta__log10_p_misseg,1.58855255,log10
 log10_k_o_mis,-3.98628836,log10
@@ -21,7 +19,7 @@ log10_lam_max,-0.20363747,log10
 delta__log10_lam_max,-0.69235661,log10
 log10_p_mis_base,-3.96869850,log10
 delta__log10_p_mis_base,-0.95740352,log10
-log10_p_wgd,-3.60916886,log10
-delta__log10_p_wgd,-0.76725347,log10
+log10_p_wgd_base,-3.60916886,log10
+delta__log10_p_wgd_base,-0.76725347,log10
 gamma_mu,2.63625332,identity
 delta__gamma_mu,0.92459168,identity

@@ -242,7 +242,7 @@ o2pr_build_process_one <- function(seed_id, run_params, model_env, cfg, o2_grid,
       add("death_selection", paste0("mu", suffix), mu[[i]], "positive")
       add("CIN", paste0("p_misseg", suffix), pm[[i]], "probability")
       add("CIN", paste0("missegregation_flux", suffix), lam[[i]] * pm[[i]], "positive")
-      add("WGD", paste0("WGD_flux", suffix), lam[[i]] * as.numeric(run_params$p_wgd %||% 0), "positive")
+      add("WGD", paste0("WGD_flux", suffix), lam[[i]] * as.numeric(run_params$p_wgd_base %||% run_params[["p_wgd"]] %||% 0), "positive")
     }
     G <- o2pr_build_G(model_env, cfg, run_params, O2)
     mu_all <- as.numeric(o2ipa_call_model(model_env, ".mu_eff_of_O2", O2 = rep(O2, length(ngrid)), run_params = run_params, N = ngrid))

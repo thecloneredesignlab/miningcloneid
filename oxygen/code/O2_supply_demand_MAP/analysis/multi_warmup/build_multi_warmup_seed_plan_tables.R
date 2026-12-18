@@ -35,7 +35,7 @@ seed_integer <- function(x) {
 ratio_parameters <- c(
   "O2_crit", "alpha_o2", "mu_hp", "p_misseg", "k_o_mis",
   "buffer_smax", "buffer_beta", "buffer_n_exp", "n_O",
-  "gamma_growth", "lam_max", "p_mis_base", "p_wgd", "gamma_mu"
+  "gamma_growth", "lam_max", "p_mis_base", "p_wgd_base", "gamma_mu"
 )
 ratio_parameter_scales <- c(
   O2_crit = "log10",
@@ -50,7 +50,7 @@ ratio_parameter_scales <- c(
   gamma_growth = "identity",
   lam_max = "log10",
   p_mis_base = "log10",
-  p_wgd = "log10",
+  p_wgd_base = "log10",
   gamma_mu = "identity"
 )
 ratio_feature_cols <- paste0("log10_ratio_", ratio_parameters)
@@ -116,6 +116,7 @@ read_best_params <- function(seed_dir) {
   if (!all(c("parameter", "value") %in% names(tab))) stop("Missing parameter/value columns: ", path, call. = FALSE)
   vals <- suppressWarnings(as.numeric(tab$value))
   names(vals) <- as.character(tab$parameter)
+  if (!"p_wgd_base" %in% names(vals)) names(vals)[names(vals) == "p_wgd"] <- "p_wgd_base"
   vals
 }
 

@@ -134,6 +134,7 @@ build_invitro_cfg <- function(parameter_table,
     o2_upper_bound = o2_upper_bound,
     fixed_oxygen = fixed_oxygen
   )
+  cfg$wgd_model_version <- "wgd_v2"
   cfg$parameter_table <- normalizePath(parameter_table, mustWork = FALSE)
   cfg <- normalize_sim_cfg_common(cfg, context = "fit")
   cfg
@@ -471,6 +472,7 @@ main <- function(argv = parse_args(commandArgs(trailingOnly = TRUE))) {
   }
 
   NP_use <- 256L
+  de_objective <- objective_value
   de_ctrl <- list(
     trace = TRUE,
     itermax = max(itermax, 1L),
@@ -489,11 +491,27 @@ main <- function(argv = parse_args(commandArgs(trailingOnly = TRUE))) {
       }
     )
     on.exit(try(parallel::stopCluster(de_cluster), silent = TRUE), add = TRUE)
-    parallel::clusterExport(
-      de_cluster,
-      varlist = c("objective_value"),
-      envir = environment()
+    # Serialized Rcpp external pointers are null. Rebind the compiled wrapper
+    # in the worker's backend and pass DEoptim only a process-local lookup.
+    initialize_worker <- function(objective, wrapper, par) {
+      backend <- parent.env(environment(objective))
+      sys.source(wrapper, envir = backend)
+      assign(".o2sd_invitro_objective", objective, envir = .GlobalEnv)
+      objective(par)
+    }
+    environment(initialize_worker) <- .GlobalEnv
+    worker_scores <- parallel::clusterCall(
+      de_cluster, initialize_worker, objective_value,
+      o2simps_cpp_dll_info()$wrapper_path, init_free
     )
+    initial <- objective_from_free(init_free)
+    reference <- initial$objective
+    if (!is.finite(reference) || isTRUE(startsWith(as.character(initial$penalty_reason), "simulation_error:")) ||
+        !all(vapply(worker_scores, function(score) isTRUE(all.equal(score, reference)), logical(1)))) {
+      stop("In vitro workers failed to reproduce the initial model objective.")
+    }
+    de_objective <- function(par) .o2sd_invitro_objective(par)
+    environment(de_objective) <- .GlobalEnv
     de_ctrl$cluster <- de_cluster
     de_active_cores <- length(de_cluster)
     message("[fit_invitro] DEoptim parallel enabled: workers=", de_active_cores, ".")
@@ -502,7 +520,7 @@ main <- function(argv = parse_args(commandArgs(trailingOnly = TRUE))) {
     message("[fit_invitro] DEoptim running in serial mode (n_cores=1).")
   }
   de_fit <- DEoptim::DEoptim(
-    fn = objective_value,
+    fn = de_objective,
     lower = lower_free,
     upper = upper_free,
     control = de_ctrl
@@ -724,10 +742,15 @@ main <- function(argv = parse_args(commandArgs(trailingOnly = TRUE))) {
     stringsAsFactors = FALSE
   )
   summary_df <- filter_fit_summary_metrics_for_output_common(summary_df)
+  summary_df <- rbind(summary_df, data.frame(
+    metric = c("wgd_model_version", "k_o_wgd_active"),
+    value = c("wgd_v2", as.character(best_run_params$p_wgd > 0))
+  ))
   write.table(summary_df, file = file.path(out_dir, "fit_summary.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
 
   saveRDS(
     list(
+      wgd_model_version = "wgd_v2",
       cfg = cfg_local,
       deoptim = de_fit,
       local_optim = local_fit,
